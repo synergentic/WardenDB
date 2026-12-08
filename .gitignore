@@ -221,3 +221,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Build-time baked version metadata
+src/mydbmcp/_build_info.py

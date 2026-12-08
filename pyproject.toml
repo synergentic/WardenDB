@@ -1,0 +1,89 @@
+[project]
+name = "mydbmcp"
+dynamic = ["version"]
+description = "Cross-platform agentic database access gateway and live observability monitor for MCP"
+readme = "README.md"
+requires-python = ">=3.14,<3.16"
+dependencies = [
+    "mcp>=2.0.0",
+    "sqlglot>=25.0.0",
+    "keyring>=25.0.0",
+    "cryptography>=43.0.0,<50.0.0",  # <50 avoids cp315-abi3t python3t.dll crash in PyInstaller on Python 3.15
+    "fastapi>=0.115.0",
+    "uvicorn>=0.32.0",
+    "pydantic>=2.10.0",
+    "httpx>=0.27.0",
+]
+
+[dependency-groups]
+gui = [
+    "wxpython>=4.2.0",
+]
+drivers = [
+    "psycopg[binary]>=3.2.0",
+    "pymysql>=1.1.0",
+    "snowflake-connector-python>=3.12.0",
+    "pymssql>=2.3.0",
+    "pymongo>=4.10.0",
+]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+    "anyio>=4.6.0",
+    "ruff>=0.8.0",
+]
+
+[tool.uv]
+default-groups = ["gui", "drivers", "dev"]
+environments = [
+    "sys_platform == 'win32' and platform_machine == 'AMD64' and platform_python_implementation == 'CPython' and implementation_name == 'cpython'",
+    "sys_platform == 'linux' and platform_machine == 'x86_64' and platform_python_implementation == 'CPython' and implementation_name == 'cpython'",
+    "sys_platform == 'darwin' and platform_machine == 'arm64' and platform_python_implementation == 'CPython' and implementation_name == 'cpython'",
+]
+required-environments = [
+    "sys_platform == 'win32' and platform_machine == 'AMD64' and platform_python_implementation == 'CPython' and implementation_name == 'cpython'",
+    "sys_platform == 'linux' and platform_machine == 'x86_64' and platform_python_implementation == 'CPython' and implementation_name == 'cpython'",
+    "sys_platform == 'darwin' and platform_machine == 'arm64' and platform_python_implementation == 'CPython' and implementation_name == 'cpython'",
+]
+
+[project.scripts]
+mydbmcp = "mydbmcp.cli:main"
+mydbmcp-bridge = "mydbmcp.bridge:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+source = "code"
+path = "src/mydbmcp/version.py"
+expression = "get_build_version()"
+
+[tool.hatch.build.hooks.custom]
+path = "hatch_build.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mydbmcp"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "/src",
+    "/version.toml",
+    "/hatch_build.py",
+    "/README.md",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/mydbmcp/web/ui.py" = ["E501"]

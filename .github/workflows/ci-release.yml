@@ -194,8 +194,8 @@ jobs:
         with:
           enable-cache: true
 
-      - name: Install Python 3.14 (matches Ubuntu 24.04 wxPython GTK3 wheel)
-        run: uv python install 3.14
+      - name: Install Python 3.15
+        run: uv python install 3.15
 
       - name: Build and smoke-test Linux tarball
         run: bash packaging/linux/build-linux.sh

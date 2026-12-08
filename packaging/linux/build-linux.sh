@@ -8,13 +8,10 @@ cd "${REPO_ROOT}"
 echo "=== WardenDB Linux Build ==="
 rm -rf build/linux dist/WardenDB
 
-export UV_PYTHON="${UV_PYTHON:-3.14}"
+export UV_PYTHON="${UV_PYTHON:-3.15}"
 uv sync --frozen --no-group gui --no-group dev
-uv pip install \
-  --only-binary wxpython \
-  --find-links https://extras.wxpython.org/wxPython4/extras/linux/gtk3/ubuntu-24.04/ \
-  "wxpython==4.2.5" \
-  pyinstaller
+WX_WHEEL_URL="${WX_WHEEL_URL:-https://github.com/wxWidgets/Phoenix/releases/download/wxPython-4.3.2/wxpython-4.3.2%2Bubuntu2404-cp315-cp315-linux_x86_64.whl}"
+uv pip install "${WX_WHEEL_URL}" pyinstaller
 
 if command -v xvfb-run >/dev/null 2>&1; then
   xvfb-run -a .venv/bin/python packaging/linux/prepare_build.py

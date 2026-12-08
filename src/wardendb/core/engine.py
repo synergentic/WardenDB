@@ -4,14 +4,16 @@ from __future__ import annotations
 
 import asyncio
 import json
+import threading
 import time
-from typing import Any
+from typing import Any, Callable, TypeVar
 
 import anyio
 
-from wardendb.adapters import create_adapter
+from wardendb.adapters import SessionExpiredError, create_adapter
 from wardendb.config import AppConfig
 from wardendb.core.events import EventBus
+from wardendb.core.health import ConnectionHealthManager
 from wardendb.core.sessions import AccessManager
 from wardendb.core.store import ConnectionStore
 from wardendb.models import (
@@ -19,10 +21,13 @@ from wardendb.models import (
     AccessLevel,
     ActivityEvent,
     ConnectionConfig,
+    ConnectionHealth,
     DatabaseType,
     QueryResult,
 )
 from wardendb.security.policy import PolicyEngine
+
+_T = TypeVar("_T")
 
 
 class AccessDeniedError(PermissionError):
@@ -44,7 +49,10 @@ class WardenEngine:
         self.event_bus = event_bus or EventBus()
         self.store = store or ConnectionStore(self.config.config_dir)
         self.access_manager = access_manager or AccessManager(self.event_bus)
+        self.health_manager = ConnectionHealthManager(self.event_bus)
         self.policy = policy or PolicyEngine()
+        self._monitor_stop = threading.Event()
+        self._monitor_thread: threading.Thread | None = None
 
     def _resolve_connection(self, connection_name: str) -> ConnectionConfig:
         conn = self.store.get_by_name(connection_name)
@@ -65,7 +73,170 @@ class WardenEngine:
         if conn is None:
             return False, "Connection not found."
         adapter = self._adapter_for(conn)
-        return await anyio.to_thread.run_sync(adapter.test_connection)
+        ok, msg = await anyio.to_thread.run_sync(adapter.test_connection)
+        if ok:
+            self.health_manager.mark_connected(conn)
+        return ok, msg
+
+    async def renew_connection(self, connection_id: str) -> tuple[bool, str]:
+        """Renew an expired/SSO connection and unblock any waiting AI agents."""
+        conn = self.store.get_by_id(connection_id)
+        if conn is None:
+            return False, "Connection not found."
+        self.health_manager.mark_renewing(conn)
+        adapter = self._adapter_for(conn)
+        try:
+            ok, msg = await anyio.to_thread.run_sync(adapter.renew_session)
+        except Exception as exc:
+            ok, msg = False, str(exc)
+
+        self.health_manager.resolve_renewal(conn, ok, None if ok else msg)
+        self.event_bus.emit_activity(
+            ActivityEvent(
+                agent_name="Owner",
+                connection_name=conn.name,
+                db_type=conn.db_type,
+                action="session_renewed",
+                request_payload=f"Renew session for {conn.name}",
+                response_payload=msg,
+                status="ok" if ok else "error",
+            )
+        )
+        return ok, msg
+
+    def dismiss_renewal(self, connection_id: str, snooze_minutes: int = 0) -> None:
+        """Dismiss (or snooze) a renewal prompt and unblock waiters with failure."""
+        conn = self.store.get_by_id(connection_id)
+        if conn is None:
+            self.health_manager.remove(connection_id)
+            return
+        self.health_manager.resolve_renewal(
+            conn,
+            renewed=False,
+            error="Renewal dismissed by owner.",
+            snooze_minutes=snooze_minutes,
+        )
+
+    def get_connection_health(self) -> list[ConnectionHealth]:
+        """Return ConnectionHealth status for all saved connections."""
+        return self.health_manager.list_all(self.store.list_connections())
+
+    def check_open_connections_once(self) -> None:
+        """Proactively ping already-open persistent sessions without triggering SSO login."""
+        for conn in self.store.list_connections():
+            if not conn.keep_alive:
+                continue
+            adapter = self._adapter_for(conn)
+            if not adapter.has_open_session():
+                continue
+            try:
+                ok, msg = adapter.ping_open_session()
+            except Exception as exc:
+                ok, msg = False, str(exc)
+
+            if ok:
+                self.health_manager.mark_connected(conn)
+            else:
+                self.health_manager.mark_expired(conn, msg)
+
+    def start_health_monitor(self) -> None:
+        """Start background keep-alive/expiration monitor thread if interval > 0."""
+        interval = self.config.health_check_interval_seconds
+        if interval <= 0:
+            return
+        if self._monitor_thread is not None and self._monitor_thread.is_alive():
+            return
+        self._monitor_stop.clear()
+
+        def _loop() -> None:
+            while not self._monitor_stop.wait(interval):
+                try:
+                    self.check_open_connections_once()
+                except Exception:
+                    pass
+
+        self._monitor_thread = threading.Thread(
+            target=_loop,
+            name="wardendb-health-monitor",
+            daemon=True,
+        )
+        self._monitor_thread.start()
+
+    def stop_health_monitor(self) -> None:
+        """Stop the background health monitor thread."""
+        self._monitor_stop.set()
+        if self._monitor_thread is not None and self._monitor_thread.is_alive():
+            self._monitor_thread.join(timeout=2.0)
+        self._monitor_thread = None
+
+    def shutdown(self) -> None:
+        """Stop background monitoring and close all cached database sessions."""
+        self.stop_health_monitor()
+        for conn in self.store.list_connections():
+            try:
+                self._adapter_for(conn).close_session()
+            except Exception:
+                pass
+
+    async def _run_with_renewal(
+        self,
+        conn: ConnectionConfig,
+        agent_name: str | None,
+        fn: Callable[..., _T],
+        *args: Any,
+    ) -> _T:
+        """Execute adapter I/O; on expired session, notify owner, wait for renewal, and retry."""
+        try:
+            result = await anyio.to_thread.run_sync(fn, *args)
+            self.health_manager.mark_connected(conn)
+            return result
+        except SessionExpiredError as exc:
+            self.event_bus.emit_activity(
+                ActivityEvent(
+                    agent_name=agent_name or "WardenDB",
+                    connection_name=conn.name,
+                    db_type=conn.db_type,
+                    action="session_expired",
+                    request_payload=f"Session check on {conn.name}",
+                    response_payload=f"Session expired: {exc.reason}",
+                    status="blocked",
+                )
+            )
+            if not conn.auto_renew_prompt:
+                raise SessionExpiredError(
+                    f"Connection '{conn.name}' session expired ({exc.reason}). "
+                    "Please renew it in WardenDB.",
+                    original_error=exc,
+                ) from exc
+
+            fut = self.health_manager.mark_expired(
+                conn, exc.reason, waiting_agent=agent_name
+            )
+            try:
+                renewed = await asyncio.wait_for(
+                    asyncio.wrap_future(fut),
+                    timeout=self.config.renewal_timeout_seconds,
+                )
+            except TimeoutError as timeout_exc:
+                self.health_manager.resolve_renewal(
+                    conn, renewed=False, error="Timed out waiting for owner renewal."
+                )
+                raise SessionExpiredError(
+                    f"Connection '{conn.name}' session expired and timed out waiting for "
+                    "owner renewal.",
+                    original_error=exc,
+                ) from timeout_exc
+
+            if not renewed:
+                raise SessionExpiredError(
+                    f"Connection '{conn.name}' session expired and was not renewed. "
+                    "Please re-authenticate (Okta SSO) in WardenDB.",
+                    original_error=exc,
+                ) from exc
+
+            retry_result = await anyio.to_thread.run_sync(fn, *args)
+            self.health_manager.mark_connected(conn)
+            return retry_result
 
     async def fetch_connection_databases(self, connection_id: str) -> list[str]:
         """Fetch available databases for a connection (for UI approval & inspection)."""
@@ -247,7 +418,14 @@ class WardenEngine:
         if grant.access_level == AccessLevel.LIMITED:
             dbs = list(grant.allowed_databases)
         else:
-            dbs = await self.fetch_connection_databases(conn.id)
+            adapter = self._adapter_for(conn)
+            try:
+                dbs = await self._run_with_renewal(conn, agent_name, adapter.list_databases)
+            except SessionExpiredError as exc:
+                self._emit_error(agent_name, conn, None, "metadata", "list_databases()", exc, start)
+                raise
+            except Exception:
+                dbs = [conn.database] if conn.database else []
 
         elapsed = round((time.perf_counter() - start) * 1000.0, 2)
         self.event_bus.emit_activity(
@@ -283,7 +461,9 @@ class WardenEngine:
         start = time.perf_counter()
         adapter = self._adapter_for(conn)
         try:
-            tables = await anyio.to_thread.run_sync(adapter.list_tables, database, schema)
+            tables = await self._run_with_renewal(
+                conn, agent_name, adapter.list_tables, database, schema
+            )
         except Exception as exc:
             self._emit_error(
                 agent_name, conn, database, "metadata", f"list_tables({database})", exc, start
@@ -326,7 +506,9 @@ class WardenEngine:
         start = time.perf_counter()
         adapter = self._adapter_for(conn)
         try:
-            cols = await anyio.to_thread.run_sync(adapter.describe_table, database, table, schema)
+            cols = await self._run_with_renewal(
+                conn, agent_name, adapter.describe_table, database, table, schema
+            )
         except Exception as exc:
             self._emit_error(
                 agent_name,
@@ -376,8 +558,8 @@ class WardenEngine:
         start = time.perf_counter()
         adapter = self._adapter_for(conn)
         try:
-            result = await anyio.to_thread.run_sync(
-                adapter.execute_query, database, query, row_limit
+            result = await self._run_with_renewal(
+                conn, agent_name, adapter.execute_query, database, query, row_limit
             )
         except Exception as exc:
             self._emit_error(agent_name, conn, database, "query", query, exc, start)
@@ -428,7 +610,9 @@ class WardenEngine:
         start = time.perf_counter()
         adapter = self._adapter_for(conn)
         try:
-            result = await anyio.to_thread.run_sync(
+            result = await self._run_with_renewal(
+                conn,
+                agent_name,
                 adapter.execute_mongodb_operation,
                 database,
                 collection,

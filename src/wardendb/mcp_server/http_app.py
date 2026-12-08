@@ -45,6 +45,14 @@ class ConnectionPayload(BaseModel):
     password: str | None = None
     private_key_path: str | None = None
     private_key_passphrase: str | None = None
+    keep_alive: bool = True
+    auto_renew_prompt: bool = True
+
+
+class DismissRenewalPayload(BaseModel):
+    """REST payload for dismissing or snoozing a renewal notification."""
+
+    snooze_minutes: int = 0
 
 
 class ApprovalResolvePayload(BaseModel):
@@ -74,8 +82,12 @@ def create_http_app(engine: WardenEngine, config: AppConfig | None = None) -> Fa
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
-        async with mcp_server.session_manager.run():
-            yield
+        engine.start_health_monitor()
+        try:
+            async with mcp_server.session_manager.run():
+                yield
+        finally:
+            engine.shutdown()
 
     app = FastAPI(title="WardenDB", version=__version__, lifespan=lifespan)
 
@@ -86,12 +98,14 @@ def create_http_app(engine: WardenEngine, config: AppConfig | None = None) -> Fa
     @app.get("/api/health")
     async def health() -> dict[str, Any]:
         info = get_version_info()
+        expired = [h.model_dump(mode="json") for h in engine.health_manager.list_expired()]
         return {
             "status": "ok",
             "version": info.pep440,
             "display_version": info.display,
             "version_info": info.to_dict(),
             "active": engine.access_manager.get_active_summary(),
+            "expired_connections": expired,
         }
 
     @app.get("/api/status")
@@ -111,9 +125,13 @@ def create_http_app(engine: WardenEngine, config: AppConfig | None = None) -> Fa
             for req in engine.access_manager.list_pending_requests()
         ]
         info = get_version_info()
+        health_list = [h.model_dump(mode="json") for h in engine.get_connection_health()]
+        expired = [h for h in health_list if h["status"] == "expired"]
         return {
             "grants": grants,
             "pending": pending,
+            "connection_health": health_list,
+            "expired_connections": expired,
             "mcp_url": cfg.mcp_url,
             "headless": cfg.headless,
             "version": info.pep440,
@@ -132,7 +150,19 @@ def create_http_app(engine: WardenEngine, config: AppConfig | None = None) -> Fa
 
     @app.get("/api/connections")
     async def list_connections() -> dict[str, Any]:
-        return {"connections": [c.model_dump(mode="json") for c in engine.store.list_connections()]}
+        health_map = {
+            h.connection_id: h.model_dump(mode="json")
+            for h in engine.get_connection_health()
+        }
+        return {
+            "connections": [
+                {
+                    **c.model_dump(mode="json"),
+                    "health": health_map.get(c.id),
+                }
+                for c in engine.store.list_connections()
+            ]
+        }
 
     @app.post("/api/connections")
     async def create_connection(payload: ConnectionPayload) -> dict[str, Any]:
@@ -148,6 +178,8 @@ def create_http_app(engine: WardenEngine, config: AppConfig | None = None) -> Fa
             authenticator=payload.authenticator,
             database=payload.database,
             uri=None,  # store URI in encrypted secret if provided
+            keep_alive=payload.keep_alive,
+            auto_renew_prompt=payload.auto_renew_prompt,
         )
         secret = ConnectionSecret(
             password=payload.password,
@@ -178,6 +210,8 @@ def create_http_app(engine: WardenEngine, config: AppConfig | None = None) -> Fa
                 "role": payload.role,
                 "authenticator": payload.authenticator,
                 "database": payload.database,
+                "keep_alive": payload.keep_alive,
+                "auto_renew_prompt": payload.auto_renew_prompt,
             }
         )
         secret = ConnectionSecret(
@@ -197,12 +231,26 @@ def create_http_app(engine: WardenEngine, config: AppConfig | None = None) -> Fa
         deleted = engine.store.delete(connection_id)
         if not deleted:
             raise HTTPException(status_code=404, detail="Connection not found.")
+        engine.health_manager.remove(connection_id)
         return {"deleted": True}
 
     @app.post("/api/connections/{connection_id}/test")
     async def test_connection(connection_id: str) -> dict[str, Any]:
         ok, msg = await engine.test_connection(connection_id)
         return {"ok": ok, "message": msg}
+
+    @app.post("/api/connections/{connection_id}/renew")
+    async def renew_connection(connection_id: str) -> dict[str, Any]:
+        ok, msg = await engine.renew_connection(connection_id)
+        return {"ok": ok, "message": msg}
+
+    @app.post("/api/connections/{connection_id}/dismiss-renewal")
+    async def dismiss_renewal(
+        connection_id: str, payload: DismissRenewalPayload | None = None
+    ) -> dict[str, Any]:
+        snooze = payload.snooze_minutes if payload else 0
+        engine.dismiss_renewal(connection_id, snooze_minutes=snooze)
+        return {"dismissed": True}
 
     @app.get("/api/connections/{connection_id}/databases")
     async def connection_databases(connection_id: str) -> dict[str, Any]:

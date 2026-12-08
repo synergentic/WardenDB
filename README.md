@@ -17,7 +17,7 @@ It lets AI agents (such as Gemini, Claude, or Cursor) request access to database
   - **SQLite** (single file or directory of `.db`/`.sqlite` files)
   - **PostgreSQL**
   - **MySQL**
-  - **Snowflake** (password, key-pair, or SSO `externalbrowser` + `~/.snowflake/connections.toml` import)
+  - **Snowflake** (password, key-pair, or Okta/browser SSO `externalbrowser` with persistent `client_session_keep_alive`, automatic expiration detection, and one-click owner renewal notifications + `~/.snowflake/connections.toml` import)
   - **SQL Server (MSSQL)**
   - **MongoDB** (document operations: `find`, `aggregate`, `count`, `insert`, `update`, `delete`, etc.)
 - **Live Scrolling Observability Monitor**:

@@ -7,12 +7,13 @@ from typing import Literal
 
 import wx
 
-TrayState = Literal["idle", "active", "pending"]
+TrayState = Literal["idle", "active", "pending", "expired"]
 
 _STATE_DOT_COLORS: dict[TrayState, tuple[int, int, int]] = {
     "idle": (96, 165, 250),  # calm blue
     "active": (34, 197, 94),  # active green
     "pending": (245, 158, 11),  # amber alert
+    "expired": (239, 68, 68),  # red expired warning
 }
 
 

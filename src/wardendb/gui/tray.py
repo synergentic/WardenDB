@@ -15,7 +15,7 @@ from wardendb.gui.icons import TrayState, make_tray_icon
 
 
 def format_tray_tooltip(engine: WardenEngine) -> tuple[str, TrayState]:
-    """Compute the tray tooltip and icon state from pending requests and active grants."""
+    """Compute tray tooltip and icon state from pending approvals, expirations, and grants."""
     pending = engine.access_manager.list_pending_requests()
     if pending:
         req = pending[0]
@@ -24,6 +24,16 @@ def format_tray_tooltip(engine: WardenEngine) -> tuple[str, TrayState]:
         return (
             f"Approval needed: {req.agent_name} -> {target}{extra}",
             "pending",
+        )
+
+    expired = engine.health_manager.list_expired()
+    if expired:
+        first = expired[0]
+        extra = f" (+{len(expired) - 1} more)" if len(expired) > 1 else ""
+        target = f"{first.db_type.display_name} {first.connection_name}"
+        return (
+            f"Session expired: {target}{extra} — Click to renew",
+            "expired",
         )
 
     active = engine.access_manager.get_active_summary()
@@ -46,6 +56,7 @@ class WardenDBTaskBarIcon(wx.adv.TaskBarIcon):
         on_open_sessions: Callable[[], None],
         on_quit: Callable[[], None],
         on_open_about: Callable[[], None] | None = None,
+        on_renew_connection: Callable[[str], None] | None = None,
     ) -> None:
         icon_type = (
             wx.adv.TBI_CUSTOM_STATUSITEM
@@ -59,6 +70,8 @@ class WardenDBTaskBarIcon(wx.adv.TaskBarIcon):
         self._on_open_sessions = on_open_sessions
         self._on_quit = on_quit
         self._on_open_about = on_open_about
+        self._on_renew_connection = on_renew_connection
+        self._renew_menu_ids: dict[int, str] = {}
 
         self._id_monitor = wx.NewIdRef()
         self._id_connections = wx.NewIdRef()
@@ -101,6 +114,19 @@ class WardenDBTaskBarIcon(wx.adv.TaskBarIcon):
                 extra_item.Enable(False)
 
         menu.AppendSeparator()
+        self._renew_menu_ids.clear()
+        expired = self.engine.health_manager.list_expired()
+        if expired and self._on_renew_connection is not None:
+            for h in expired:
+                item_id = wx.NewId()
+                self._renew_menu_ids[item_id] = h.connection_id
+                menu.Append(
+                    item_id,
+                    f"Renew Expired Connection: {h.db_type.display_name} {h.connection_name}...",
+                )
+                self.Bind(wx.EVT_MENU, self._on_renew_menu_click, id=item_id)
+            menu.AppendSeparator()
+
         menu.Append(self._id_monitor, "Open Activity Monitor")
         menu.Append(self._id_connections, "Manage Connections...")
         menu.Append(self._id_sessions, "Active Agent Sessions...")
@@ -113,3 +139,8 @@ class WardenDBTaskBarIcon(wx.adv.TaskBarIcon):
         menu.AppendSeparator()
         menu.Append(self._id_quit, "Quit WardenDB")
         return menu
+
+    def _on_renew_menu_click(self, evt: wx.CommandEvent) -> None:
+        conn_id = self._renew_menu_ids.get(evt.GetId())
+        if conn_id and self._on_renew_connection is not None:
+            self._on_renew_connection(conn_id)

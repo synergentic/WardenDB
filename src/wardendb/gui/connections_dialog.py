@@ -79,8 +79,19 @@ class ConnectionEditDialog(wx.Dialog):
         self.role_ctrl = wx.TextCtrl(self, value=existing.role or "" if existing else "")
 
         self.auth_lbl = wx.StaticText(self, label="Authenticator:")
-        self.auth_ctrl = wx.TextCtrl(self, value=existing.authenticator or "" if existing else "")
-        self.auth_ctrl.SetHint("e.g. externalbrowser")
+        self.auth_ctrl = wx.ComboBox(
+            self,
+            value=existing.authenticator or "" if existing else "",
+            choices=["externalbrowser", "snowflake", "snowflake_jwt"],
+            style=wx.CB_DROPDOWN,
+        )
+        self.auth_ctrl.SetHint("externalbrowser or https://org.okta.com")
+
+        self.keep_alive_chk = wx.CheckBox(
+            self,
+            label="Keep session alive & notify me when expired (Okta SSO)",
+        )
+        self.keep_alive_chk.SetValue(existing.keep_alive if existing else True)
 
         rows = [
             (wx.StaticText(self, label="Connection Name:"), self.name_ctrl),
@@ -99,6 +110,7 @@ class ConnectionEditDialog(wx.Dialog):
             grid.Add(ctrl, 1, wx.EXPAND)
 
         root.Add(grid, 1, wx.EXPAND | wx.ALL, 14)
+        root.Add(self.keep_alive_chk, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 14)
 
         btn_sizer = wx.StdDialogButtonSizer()
         ok_btn = wx.Button(self, wx.ID_OK, label="Save")
@@ -202,6 +214,8 @@ class ConnectionEditDialog(wx.Dialog):
             if dt != DatabaseType.SQLITE
             else None,
             database=self.db_ctrl.GetValue().strip() or None,
+            keep_alive=self.keep_alive_chk.GetValue(),
+            auto_renew_prompt=self.keep_alive_chk.GetValue(),
             has_secret=self.existing.has_secret if self.existing else False,
             secret_ref=self.existing.secret_ref if self.existing else None,
         )
@@ -229,10 +243,11 @@ class ConnectionsDialog(wx.Dialog):
         root = wx.BoxSizer(wx.VERTICAL)
 
         self.list_ctrl = wx.ListCtrl(self, style=wx.LC_REPORT | wx.LC_SINGLE_SEL | wx.BORDER_SUNKEN)
-        self.list_ctrl.InsertColumn(0, "Name", width=140)
-        self.list_ctrl.InsertColumn(1, "Type", width=110)
-        self.list_ctrl.InsertColumn(2, "Host / Account", width=180)
-        self.list_ctrl.InsertColumn(3, "Database / Path", width=220)
+        self.list_ctrl.InsertColumn(0, "Name", width=130)
+        self.list_ctrl.InsertColumn(1, "Type", width=100)
+        self.list_ctrl.InsertColumn(2, "Status", width=95)
+        self.list_ctrl.InsertColumn(3, "Host / Account", width=170)
+        self.list_ctrl.InsertColumn(4, "Database / Path", width=190)
         root.Add(self.list_ctrl, 1, wx.EXPAND | wx.ALL, 12)
 
         btn_row = wx.BoxSizer(wx.HORIZONTAL)
@@ -241,6 +256,7 @@ class ConnectionsDialog(wx.Dialog):
             ("Edit...", self._on_edit),
             ("Delete", self._on_delete),
             ("Test Connection", self._on_test),
+            ("Renew / Re-auth", self._on_renew),
             ("Import Local Configs", self._on_import),
             ("Add Demo SQLite", self._on_demo_sqlite),
         ):
@@ -262,11 +278,13 @@ class ConnectionsDialog(wx.Dialog):
         """Reload connections from ConnectionStore."""
         self.list_ctrl.DeleteAllItems()
         self._connections = self.engine.store.list_connections()
+        health_map = {h.connection_id: h.status for h in self.engine.get_connection_health()}
         for conn in self._connections:
             idx = self.list_ctrl.InsertItem(self.list_ctrl.GetItemCount(), conn.name)
             self.list_ctrl.SetItem(idx, 1, conn.db_type.display_name)
-            self.list_ctrl.SetItem(idx, 2, conn.account or conn.host or "-")
-            self.list_ctrl.SetItem(idx, 3, conn.database or "-")
+            self.list_ctrl.SetItem(idx, 2, health_map.get(conn.id, "idle"))
+            self.list_ctrl.SetItem(idx, 3, conn.account or conn.host or "-")
+            self.list_ctrl.SetItem(idx, 4, conn.database or "-")
 
     def _selected_conn(self) -> ConnectionConfig | None:
         idx = self.list_ctrl.GetFirstSelected()
@@ -329,9 +347,34 @@ class ConnectionsDialog(wx.Dialog):
 
             def _show() -> None:
                 if self:
+                    self.refresh_list()
                     wx.MessageBox(
                         msg,
                         "Connection Test",
+                        wx.OK | (wx.ICON_INFORMATION if ok else wx.ICON_ERROR),
+                        self,
+                    )
+
+            wx.CallAfter(_show)
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _on_renew(self, _evt: wx.CommandEvent) -> None:
+        conn = self._selected_conn()
+        if not conn:
+            return
+
+        def _worker() -> None:
+            import anyio
+
+            ok, msg = anyio.run(self.engine.renew_connection, conn.id)
+
+            def _show() -> None:
+                if self:
+                    self.refresh_list()
+                    wx.MessageBox(
+                        msg,
+                        "Session Renewal",
                         wx.OK | (wx.ICON_INFORMATION if ok else wx.ICON_ERROR),
                         self,
                     )

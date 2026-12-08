@@ -18,6 +18,7 @@ from wardendb.gui.approval_dialog import AccessRequestDialog, LimitedPermissions
 from wardendb.gui.connections_dialog import ConnectionsDialog  # noqa: E402
 from wardendb.gui.icons import make_app_icon, make_tray_icon  # noqa: E402
 from wardendb.gui.monitor_frame import ActivityMonitorFrame  # noqa: E402
+from wardendb.gui.renewal_dialog import SessionExpiredDialog  # noqa: E402
 from wardendb.gui.sessions_dialog import SessionsDialog  # noqa: E402
 from wardendb.gui.tray import WardenDBTaskBarIcon, format_tray_tooltip  # noqa: E402
 from wardendb.models import (  # noqa: E402
@@ -57,7 +58,7 @@ def test_gui_components_smoke(tmp_path: Path) -> None:
         engine = WardenEngine(config=cfg, store=store)
 
         # Icons
-        for state in ("idle", "active", "pending"):
+        for state in ("idle", "active", "pending", "expired"):
             assert make_tray_icon(state).IsOk()
         assert make_app_icon().IsOk()
 
@@ -161,5 +162,34 @@ def test_gui_components_smoke(tmp_path: Path) -> None:
         sess_dlg = SessionsDialog(None, engine)
         assert sess_dlg.list_ctrl.GetItemCount() == 1
         sess_dlg.Destroy()
+
+        # Expired session state, tray item, and renewal dialog
+        engine.health_manager.mark_expired(
+            sf_conn, "Authentication token has expired", waiting_agent="Gemini"
+        )
+        tooltip_exp, st_exp = format_tray_tooltip(engine)
+        assert st_exp == "expired"
+        assert "expired" in tooltip_exp.lower()
+
+        tray_exp = WardenDBTaskBarIcon(
+            engine=engine,
+            on_open_monitor=lambda: None,
+            on_open_connections=lambda: None,
+            on_open_sessions=lambda: None,
+            on_quit=lambda: None,
+            on_renew_connection=lambda _cid: None,
+        )
+        menu_exp = tray_exp.CreatePopupMenu()
+        labels = [
+            menu_exp.FindItemByPosition(i).GetItemLabelText()
+            for i in range(menu_exp.GetMenuItemCount())
+        ]
+        assert any("Renew Expired Connection" in lbl for lbl in labels)
+        menu_exp.Destroy()
+        tray_exp.RemoveIcon()
+        tray_exp.Destroy()
+
+        ren_dlg = SessionExpiredDialog(None, engine, engine.health_manager.get(sf_conn))
+        ren_dlg.Destroy()
     finally:
         app.Destroy()

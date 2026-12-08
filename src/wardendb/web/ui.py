@@ -136,6 +136,7 @@ WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
 </header>
 
 <main>
+  <div id="expiredBanner" class="card hidden" style="border-color:var(--danger);background:rgba(239,68,68,.12);margin-bottom:14px;"></div>
   <section id="tab-monitor">
     <div class="grid">
       <div>
@@ -270,8 +271,10 @@ WEB_DASHBOARD_HTML = r"""<!DOCTYPE html>
         <div><label class="muted">Database / File Path</label><input name="database" placeholder="db name or /path/to/file.db" /></div>
         <div><label class="muted">Username</label><input name="username" /></div>
         <div><label class="muted">Password / URI</label><input name="password" type="password" /></div>
-        <div><label class="muted">Warehouse / Role (Snowflake)</label><input name="warehouse" placeholder="COMPUTE_WH" /></div>
+        <div><label class="muted">Warehouse (Snowflake)</label><input name="warehouse" placeholder="COMPUTE_WH" /></div>
+        <div><label class="muted">Authenticator (Snowflake SSO)</label><input name="authenticator" placeholder="externalbrowser or https://org.okta.com" /></div>
       </div>
+      <label class="chk" style="margin-top:10px;"><input type="checkbox" name="keep_alive" checked style="width:auto;" /> Keep session alive &amp; notify me when expired</label>
       <div class="row-actions" style="margin-top:14px;">
         <button type="submit" class="primary">Save Connection</button>
         <button type="button" id="closeConnModalBtn">Cancel</button>
@@ -371,6 +374,28 @@ async function refreshStatus() {
   state.pending = status.pending || [];
   const grants = status.grants || [];
 
+  const expired = status.expired_connections || [];
+  const banner = document.getElementById("expiredBanner");
+  if (expired.length > 0) {
+    banner.classList.remove("hidden");
+    banner.innerHTML = expired.map(h => `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px;">
+        <div>
+          <strong>Connection Expired:</strong> ${esc(h.db_type)} <strong>${esc(h.connection_name)}</strong>
+          ${h.waiting_agents?.length ? `<span class="badge blocked">Waiting: ${esc(h.waiting_agents.join(", "))}</span>` : ""}
+          <div class="muted">${esc(h.last_error || "Authentication session expired.")}</div>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button class="warn" onclick="renewConn('${esc(h.connection_id)}')">Renew Connection (SSO)</button>
+          <button onclick="dismissRenewal('${esc(h.connection_id)}')">Dismiss</button>
+        </div>
+      </div>
+    `).join("");
+  } else {
+    banner.classList.add("hidden");
+    banner.innerHTML = "";
+  }
+
   const pillText = document.getElementById("trayStatusText");
   const dot = document.getElementById("trayDot");
   dot.className = "dot";
@@ -378,6 +403,9 @@ async function refreshStatus() {
     dot.classList.add("warn");
     const p = state.pending[0];
     pillText.textContent = `Approval needed: ${p.agent_name} -> ${p.connection_name}`;
+  } else if (expired.length > 0) {
+    dot.classList.add("warn");
+    pillText.textContent = `Session expired: ${expired[0].connection_name}`;
   } else if (grants.length > 0) {
     dot.classList.add("ok");
     const g = grants[0];
@@ -538,23 +566,44 @@ async function refreshConnections() {
     el.innerHTML = `<p class="muted">No connections configured yet. Click "+ Add Demo SQLite DB" or "+ Add Connection".</p>`;
     return;
   }
-  el.innerHTML = data.connections.map(c => `
+  el.innerHTML = data.connections.map(c => {
+    const hStatus = c.health?.status || "unknown";
+    const statusBadge = hStatus === "expired"
+      ? `<span class="badge error">expired</span>`
+      : (hStatus === "connected" ? `<span class="badge ok">connected</span>` : "");
+    return `
     <div class="list-item" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
       <div>
-        <strong>${esc(c.name)}</strong> <span class="badge pending">${esc(c.db_type)}</span>
+        <strong>${esc(c.name)}</strong> <span class="badge pending">${esc(c.db_type)}</span> ${statusBadge}
         <div class="muted">${esc(c.account || c.host || "")} ${c.database ? "· " + esc(c.database) : ""}</div>
       </div>
       <div style="display:flex;gap:8px;">
         <button onclick="testConn('${esc(c.id)}')">Test</button>
+        <button onclick="renewConn('${esc(c.id)}')">Renew</button>
         <button class="danger" onclick="delConn('${esc(c.id)}')">Delete</button>
       </div>
     </div>
-  `).join("");
+  `}).join("");
 }
 
 async function testConn(id) {
   const res = await api(`/api/connections/${id}/test`, { method: "POST" });
   alert((res.ok ? "SUCCESS: " : "FAILED: ") + res.message);
+  await refreshStatus();
+  await refreshConnections();
+}
+async function renewConn(id) {
+  const res = await api(`/api/connections/${id}/renew`, { method: "POST" });
+  alert((res.ok ? "RENEWED: " : "FAILED: ") + res.message);
+  await refreshStatus();
+  await refreshConnections();
+}
+async function dismissRenewal(id) {
+  await api(`/api/connections/${id}/dismiss-renewal`, {
+    method: "POST",
+    body: JSON.stringify({ snooze_minutes: 15 }),
+  });
+  await refreshStatus();
 }
 async function delConn(id) {
   if (!confirm("Delete this connection?")) return;
@@ -592,6 +641,8 @@ document.getElementById("connForm").addEventListener("submit", async (e) => {
     database: fd.get("database") || null,
     username: fd.get("username") || null,
     warehouse: fd.get("warehouse") || null,
+    authenticator: fd.get("authenticator") || null,
+    keep_alive: Boolean(fd.get("keep_alive")),
     password: dbType === "mongodb" && pwdVal?.startsWith("mongodb") ? null : pwdVal,
     uri: dbType === "mongodb" && pwdVal?.startsWith("mongodb") ? pwdVal : null,
   };
@@ -631,6 +682,9 @@ async function init() {
     refreshStatus();
   });
   es.addEventListener("grants_changed", () => refreshStatus());
+  es.addEventListener("connection_expired", () => { refreshStatus(); refreshConnections(); });
+  es.addEventListener("connection_renewed", () => { refreshStatus(); refreshConnections(); });
+  es.addEventListener("connection_renewal_dismissed", () => { refreshStatus(); refreshConnections(); });
 }
 init();
 </script>

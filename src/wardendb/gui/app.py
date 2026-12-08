@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import wx
+import wx.adv
 
 from wardendb.config import AppConfig
 from wardendb.core.engine import WardenEngine
@@ -11,10 +12,11 @@ from wardendb.gui.about_dialog import AboutDialog
 from wardendb.gui.approval_dialog import AccessRequestDialog
 from wardendb.gui.connections_dialog import ConnectionsDialog
 from wardendb.gui.monitor_frame import ActivityMonitorFrame
+from wardendb.gui.renewal_dialog import SessionExpiredDialog
 from wardendb.gui.sessions_dialog import SessionsDialog
 from wardendb.gui.tray import WardenDBTaskBarIcon
 from wardendb.mcp_server.runner import ServerThread
-from wardendb.models import AccessLevel, AccessRequest, ActivityEvent
+from wardendb.models import AccessLevel, AccessRequest, ActivityEvent, ConnectionHealth
 
 
 class WardenDBApp(wx.App):
@@ -33,6 +35,7 @@ class WardenDBApp(wx.App):
         self._tray: WardenDBTaskBarIcon | None = None
         self._monitor: ActivityMonitorFrame | None = None
         self._open_approval_dialogs: dict[str, AccessRequestDialog] = {}
+        self._open_renewal_dialogs: dict[str, SessionExpiredDialog] = {}
         self._unsub_bus = None
         super().__init__(False)
 
@@ -50,6 +53,7 @@ class WardenDBApp(wx.App):
             on_open_sessions=self.open_sessions,
             on_quit=self.quit_app,
             on_open_about=self.open_about,
+            on_renew_connection=self.open_renewal_dialog,
         )
 
         tray_available = self._tray.IsAvailable()
@@ -97,6 +101,24 @@ class WardenDBApp(wx.App):
             if self._monitor is not None:
                 self._monitor.refresh_status_banner()
         elif msg.event_type == "grants_changed":
+            if self._tray is not None:
+                self._tray.refresh_status()
+            if self._monitor is not None:
+                self._monitor.refresh_status_banner()
+        elif msg.event_type == "connection_expired":
+            if self._tray is not None:
+                self._tray.refresh_status()
+            health = ConnectionHealth.model_validate(msg.payload)
+            self._notify_expired(health)
+            self._prompt_renewal(health)
+        elif msg.event_type in ("connection_renewed", "connection_renewal_dismissed"):
+            conn_id = msg.payload.get("connection_id")
+            if conn_id and conn_id in self._open_renewal_dialogs:
+                dlg = self._open_renewal_dialogs.pop(conn_id, None)
+                if dlg and dlg.IsModal():
+                    dlg.EndModal(
+                        wx.ID_OK if msg.event_type == "connection_renewed" else wx.ID_CANCEL
+                    )
             if self._tray is not None:
                 self._tray.refresh_status()
             if self._monitor is not None:
@@ -158,6 +180,53 @@ class WardenDBApp(wx.App):
         finally:
             dlg.Destroy()
 
+    def _notify_expired(self, health: ConnectionHealth) -> None:
+        """Send a native OS toast notification when a connection expires."""
+        try:
+            waiting = (
+                f" ({', '.join(health.waiting_agents)} waiting)"
+                if health.waiting_agents
+                else ""
+            )
+            note = wx.adv.NotificationMessage(
+                title="WardenDB — Connection Expired",
+                message=(
+                    f"{health.db_type.display_name} '{health.connection_name}' "
+                    f"session expired{waiting}. Click to renew."
+                ),
+                parent=self._monitor,
+                flags=wx.ICON_WARNING,
+            )
+            note.Show(timeout=wx.adv.NotificationMessage.Timeout_Auto)
+        except Exception:
+            pass
+
+    def open_renewal_dialog(self, connection_id: str) -> None:
+        """Open the renewal dialog for a given connection_id from tray or banner."""
+        conn = self.engine.store.get_by_id(connection_id)
+        if conn is None:
+            return
+        health = self.engine.health_manager.get(conn)
+        self._prompt_renewal(health)
+
+    def _prompt_renewal(self, health: ConnectionHealth) -> None:
+        if health.connection_id in self._open_renewal_dialogs:
+            existing = self._open_renewal_dialogs[health.connection_id]
+            if existing:
+                existing.Raise()
+                existing.RequestUserAttention()
+            return
+
+        dlg = SessionExpiredDialog(self._monitor, self.engine, health)
+        self._open_renewal_dialogs[health.connection_id] = dlg
+        try:
+            dlg.Raise()
+            dlg.RequestUserAttention()
+            dlg.ShowModal()
+        finally:
+            self._open_renewal_dialogs.pop(health.connection_id, None)
+            dlg.Destroy()
+
     def quit_app(self) -> None:
         """Shut down the MCP HTTP server, remove tray icon, and exit."""
         if self._unsub_bus is not None:
@@ -166,6 +235,7 @@ class WardenDBApp(wx.App):
         if self._server_thread is not None:
             self._server_thread.stop()
             self._server_thread = None
+        self.engine.shutdown()
         if self._tray is not None:
             self._tray.RemoveIcon()
             self._tray.Destroy()

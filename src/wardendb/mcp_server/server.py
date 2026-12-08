@@ -10,6 +10,7 @@ from mcp.server.mcpserver import Context
 from mcp.server.mcpserver.exceptions import ToolError
 
 from wardendb import __version__
+from wardendb.adapters import SessionExpiredError
 from wardendb.core.engine import AccessDeniedError, WardenEngine
 
 
@@ -84,7 +85,7 @@ def create_mcp_server(engine: WardenEngine) -> MCPServer:
         resolved_agent = _resolve_agent_name(agent_name, ctx)
         try:
             dbs = await engine.list_databases(resolved_agent, connection_name)
-        except (AccessDeniedError, ValueError) as exc:
+        except (AccessDeniedError, SessionExpiredError, ValueError) as exc:
             raise ToolError(str(exc)) from exc
         return _to_json({"connection": connection_name, "databases": dbs})
 
@@ -100,7 +101,7 @@ def create_mcp_server(engine: WardenEngine) -> MCPServer:
         resolved_agent = _resolve_agent_name(agent_name, ctx)
         try:
             tables = await engine.list_tables(resolved_agent, connection_name, database, schema)
-        except (AccessDeniedError, ValueError) as exc:
+        except (AccessDeniedError, SessionExpiredError, ValueError) as exc:
             raise ToolError(str(exc)) from exc
         return _to_json({"database": database, "tables": tables})
 
@@ -119,7 +120,7 @@ def create_mcp_server(engine: WardenEngine) -> MCPServer:
             columns = await engine.describe_table(
                 resolved_agent, connection_name, database, table, schema
             )
-        except (AccessDeniedError, ValueError) as exc:
+        except (AccessDeniedError, SessionExpiredError, ValueError) as exc:
             raise ToolError(str(exc)) from exc
         return _to_json({"database": database, "table": table, "columns": columns})
 
@@ -138,7 +139,7 @@ def create_mcp_server(engine: WardenEngine) -> MCPServer:
             result = await engine.execute_query(
                 resolved_agent, connection_name, database, query, max_rows=max_rows
             )
-        except (AccessDeniedError, ValueError, NotImplementedError) as exc:
+        except (AccessDeniedError, SessionExpiredError, ValueError, NotImplementedError) as exc:
             raise ToolError(str(exc)) from exc
         return result.model_dump_json(indent=2, exclude_none=True)
 
@@ -165,7 +166,7 @@ def create_mcp_server(engine: WardenEngine) -> MCPServer:
                 payload=payload,
                 max_rows=max_rows,
             )
-        except (AccessDeniedError, ValueError, NotImplementedError) as exc:
+        except (AccessDeniedError, SessionExpiredError, ValueError, NotImplementedError) as exc:
             raise ToolError(str(exc)) from exc
         return result.model_dump_json(indent=2, exclude_none=True)
 

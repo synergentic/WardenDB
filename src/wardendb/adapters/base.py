@@ -12,6 +12,15 @@ from uuid import UUID
 from wardendb.models import ConnectionConfig, ConnectionSecret, DatabaseType, QueryResult
 
 
+class SessionExpiredError(RuntimeError):
+    """Raised when an authenticated database/SSO session has expired and needs renewal."""
+
+    def __init__(self, reason: str, original_error: Exception | None = None) -> None:
+        super().__init__(reason)
+        self.reason = reason
+        self.original_error = original_error
+
+
 def serialize_value(value: Any) -> Any:
     """Convert driver-native Python types into JSON-serializable values."""
     if value is None or isinstance(value, (bool, int, float, str)):
@@ -83,6 +92,35 @@ class DatabaseAdapter(ABC):
         """Execute a MongoDB operation (implemented only by MongoDBAdapter)."""
         raise NotImplementedError(
             f"MongoDB operations are not supported on {self.config.db_type.display_name}."
+        )
+
+    def has_open_session(self) -> bool:
+        """Whether this adapter currently holds a live persistent session."""
+        return False
+
+    def ping_open_session(self) -> tuple[bool, str]:
+        """Check an already-open session without triggering interactive SSO login."""
+        return True, "stateless"
+
+    def renew_session(self) -> tuple[bool, str]:
+        """Re-authenticate and refresh the database session."""
+        return self.test_connection()
+
+    def close_session(self) -> None:
+        """Close and evict any cached persistent session."""
+        return None
+
+    def is_session_expired_exception(self, exc: Exception) -> bool:
+        """Return True if exc indicates an expired authentication/SSO session."""
+        msg = str(exc).lower()
+        return any(
+            needle in msg
+            for needle in (
+                "token has expired",
+                "session has expired",
+                "session no longer exists",
+                "authentication token",
+            )
         )
 
 

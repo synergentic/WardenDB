@@ -41,6 +41,12 @@ class AppConfig(BaseModel):
     approval_timeout_seconds: float = Field(
         default_factory=lambda: float(os.environ.get("WARDENDB_APPROVAL_TIMEOUT", "120.0"))
     )
+    health_check_interval_seconds: float = Field(
+        default_factory=lambda: float(os.environ.get("WARDENDB_HEALTH_CHECK_INTERVAL", "300.0"))
+    )
+    renewal_timeout_seconds: float = Field(
+        default_factory=lambda: float(os.environ.get("WARDENDB_RENEWAL_TIMEOUT", "180.0"))
+    )
     max_rows: int = 200
 
     @property

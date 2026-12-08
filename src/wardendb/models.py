@@ -146,8 +146,27 @@ class ConnectionConfig(BaseModel):
     database: str | None = None
     uri: str | None = None
     extra_params: dict[str, Any] = Field(default_factory=dict)
+    keep_alive: bool = True
+    auto_renew_prompt: bool = True
     has_secret: bool = False
     secret_ref: str | None = None
+
+
+ConnectionStatus = Literal["unknown", "connected", "expired", "renewing", "error"]
+
+
+class ConnectionHealth(BaseModel):
+    """Live session health and expiration status for a configured connection."""
+
+    connection_id: str
+    connection_name: str
+    db_type: DatabaseType
+    status: ConnectionStatus = "unknown"
+    last_checked_at: datetime | None = None
+    last_connected_at: datetime | None = None
+    expired_since: datetime | None = None
+    last_error: str | None = None
+    waiting_agents: list[str] = Field(default_factory=list)
 
 
 class ConnectionSecret(BaseModel):
@@ -217,6 +236,8 @@ ActivityAction = Literal[
     "mongodb_op",
     "metadata",
     "blocked",
+    "session_expired",
+    "session_renewed",
 ]
 
 ActivityStatus = Literal["ok", "error", "blocked", "pending"]

@@ -1,20 +1,20 @@
 services:
-  mydbmcp:
+  wardendb:
     build:
       context: .
       args:
-        MYDBMCP_BRANCH: "${MYDBMCP_BRANCH:-dev}"
-        MYDBMCP_COMMIT: "${MYDBMCP_COMMIT:-}"
-        MYDBMCP_TAG: "${MYDBMCP_TAG:-}"
+        WARDENDB_BRANCH: "${WARDENDB_BRANCH:-dev}"
+        WARDENDB_COMMIT: "${WARDENDB_COMMIT:-}"
+        WARDENDB_TAG: "${WARDENDB_TAG:-}"
     ports:
       - "8765:8765"
     volumes:
-      - mydbmcp_data:/data
+      - wardendb_data:/data
     environment:
-      MYDBMCP_HOST: "0.0.0.0"
-      MYDBMCP_PORT: "8765"
-      MYDBMCP_HEADLESS: "1"
-      MYDBMCP_CONFIG_DIR: "/data"
+      WARDENDB_HOST: "0.0.0.0"
+      WARDENDB_PORT: "8765"
+      WARDENDB_HEADLESS: "1"
+      WARDENDB_CONFIG_DIR: "/data"
 
 volumes:
-  mydbmcp_data:
+  wardendb_data:

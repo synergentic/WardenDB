@@ -7,7 +7,7 @@ from pathlib import Path
 
 from packaging.version import Version
 
-from mydbmcp.version import GitMetadata, resolve_version_info
+from wardendb.version import GitMetadata, resolve_version_info
 
 _RELEASE_PATH = Path(__file__).resolve().parent.parent / "scripts" / "release.py"
 _SPEC = importlib.util.spec_from_file_location("release_helper", _RELEASE_PATH)
@@ -142,7 +142,7 @@ def test_env_override_and_baked_fallback(tmp_path: Path) -> None:
     _setup_version_toml(tmp_path, "0.1.0")
     docker_dev = resolve_version_info(
         root=tmp_path,
-        env={"MYDBMCP_BRANCH": "refs/heads/dev", "MYDBMCP_COMMIT": "deadbeef1234"},
+        env={"WARDENDB_BRANCH": "refs/heads/dev", "WARDENDB_COMMIT": "deadbeef1234"},
         git_info=None,
     )
     assert docker_dev.channel == "dev"

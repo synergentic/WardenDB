@@ -1,17 +1,17 @@
-# MyDBMCP Architecture
+# WardenDB Architecture
 
 ## Overview
 
-MyDBMCP separates **agent transport (MCP)**, **human approval & policy enforcement**, **database execution**, and **observability UI** into clean, thread-safe layers:
+WardenDB separates **agent transport (MCP)**, **human approval & policy enforcement**, **database execution**, and **observability UI** into clean, thread-safe layers:
 
 ```text
-AI Agent (HTTP / stdio via mydbmcp-bridge)
+AI Agent (HTTP / stdio via wardendb-bridge)
         │
         ▼
   MCPServer (Streamable HTTP at /mcp)
         │
         ▼
-    MyDBEngine ──► AccessManager (Pending Futures & Active Grants)
+    WardenEngine ──► AccessManager (Pending Futures & Active Grants)
         │               ▲
         ├──► PolicyEngine (sqlglot AST check + MongoDB op check)
         ├──► DatabaseAdapter (SQLite / Postgres / MySQL / Snowflake / MSSQL / MongoDB)

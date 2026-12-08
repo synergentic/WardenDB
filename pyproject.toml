@@ -1,8 +1,11 @@
 [project]
-name = "mydbmcp"
+name = "wardendb"
 dynamic = ["version"]
 description = "Cross-platform agentic database access gateway and live observability monitor for MCP"
 readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Juan Hernandez" }]
 requires-python = ">=3.14,<3.16"
 dependencies = [
     "mcp>=2.0.0",
@@ -47,8 +50,8 @@ required-environments = [
 ]
 
 [project.scripts]
-mydbmcp = "mydbmcp.cli:main"
-mydbmcp-bridge = "mydbmcp.bridge:main"
+wardendb = "wardendb.cli:main"
+wardendb-bridge = "wardendb.bridge:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -56,20 +59,21 @@ build-backend = "hatchling.build"
 
 [tool.hatch.version]
 source = "code"
-path = "src/mydbmcp/version.py"
+path = "src/wardendb/version.py"
 expression = "get_build_version()"
 
 [tool.hatch.build.hooks.custom]
 path = "hatch_build.py"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/mydbmcp"]
+packages = ["src/wardendb"]
 
 [tool.hatch.build.targets.sdist]
 include = [
     "/src",
     "/version.toml",
     "/hatch_build.py",
+    "/LICENSE",
     "/README.md",
 ]
 
@@ -86,4 +90,4 @@ target-version = "py314"
 select = ["E", "F", "I", "W"]
 
 [tool.ruff.lint.per-file-ignores]
-"src/mydbmcp/web/ui.py" = ["E501"]
+"src/wardendb/web/ui.py" = ["E501"]

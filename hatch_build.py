@@ -10,21 +10,21 @@ from hatchling.builders.hooks.plugin.interface import BuildHookInterface
 
 
 class VersionBakeBuildHook(BuildHookInterface):
-    """Writes src/mydbmcp/_build_info.py so wheels/Docker know commit ID without .git."""
+    """Writes src/wardendb/_build_info.py so wheels/Docker know commit ID without .git."""
 
     PLUGIN_NAME = "custom"
 
     def initialize(self, version: str, build_data: dict[str, Any]) -> None:
         root = Path(self.root)
-        version_mod_path = root / "src" / "mydbmcp" / "version.py"
-        spec = spec_from_file_location("mydbmcp_build_version", version_mod_path)
+        version_mod_path = root / "src" / "wardendb" / "version.py"
+        spec = spec_from_file_location("wardendb_build_version", version_mod_path)
         if spec is None or spec.loader is None:
             raise RuntimeError(f"Cannot load {version_mod_path}")
         module = module_from_spec(spec)
         spec.loader.exec_module(module)
 
         info = module.resolve_version_info(root=root)
-        target = root / "src" / "mydbmcp" / "_build_info.py"
+        target = root / "src" / "wardendb" / "_build_info.py"
         payload = info.to_dict()
         target.write_text(
             '"""Auto-generated at build time by hatch_build.py. Do not commit."""\n\n'
@@ -32,4 +32,4 @@ class VersionBakeBuildHook(BuildHookInterface):
             encoding="utf-8",
         )
         force_include = build_data.setdefault("force_include", {})
-        force_include[str(target)] = "mydbmcp/_build_info.py"
+        force_include[str(target)] = "wardendb/_build_info.py"

@@ -1,4 +1,4 @@
-"""End-to-end integration tests for MyDBEngine, FastAPI Web API, and MCP 2.x Streamable HTTP."""
+"""End-to-end integration tests for WardenEngine, FastAPI Web API, and MCP 2.x Streamable HTTP."""
 
 from __future__ import annotations
 
@@ -12,12 +12,12 @@ import pytest
 from mcp.client.session import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
-from mydbmcp.config import AppConfig
-from mydbmcp.core.engine import MyDBEngine
-from mydbmcp.core.store import ConnectionStore
-from mydbmcp.mcp_server.runner import ServerThread
-from mydbmcp.models import AccessLevel, ApprovalDecision, Permission
-from mydbmcp.security.credentials import CredentialStore
+from wardendb.config import AppConfig
+from wardendb.core.engine import WardenEngine
+from wardendb.core.store import ConnectionStore
+from wardendb.mcp_server.runner import ServerThread
+from wardendb.models import AccessLevel, ApprovalDecision, Permission
+from wardendb.security.credentials import CredentialStore
 
 
 def _free_port() -> int:
@@ -34,7 +34,7 @@ def running_server(tmp_path: Path):
         tmp_path, credential_store=CredentialStore(tmp_path, force_file_backend=True)
     )
     store.create_demo_sqlite_connection("demo-sqlite")
-    engine = MyDBEngine(config=cfg, store=store)
+    engine = WardenEngine(config=cfg, store=store)
     server = ServerThread(engine, cfg)
     server.start()
     try:
@@ -161,7 +161,7 @@ async def test_web_api_endpoints_and_no_mcp_redirect(running_server) -> None:
     async with httpx.AsyncClient(base_url=cfg.base_url) as client:
         html_res = await client.get("/")
         assert html_res.status_code == 200
-        assert "MyDBMCP" in html_res.text
+        assert "WardenDB" in html_res.text
 
         health = await client.get("/api/health")
         assert health.status_code == 200

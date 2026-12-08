@@ -1,4 +1,4 @@
-"""Release and version management CLI helper for MyDBMCP."""
+"""Release and version management CLI helper for WardenDB."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from mydbmcp.version import _parse_beta_tag, read_base_version, resolve_version_info  # noqa: E402
+from wardendb.version import _parse_beta_tag, read_base_version, resolve_version_info  # noqa: E402
 
 _BASE_RE = re.compile(r"^\d+\.\d+\.\d+$")
 
@@ -62,7 +62,7 @@ def main(argv: list[str] | None = None) -> int:
     """Entrypoint for `scripts/release.py`."""
     parser = argparse.ArgumentParser(
         prog="release.py",
-        description="MyDBMCP version & Git tag release helper.",
+        description="WardenDB version & Git tag release helper.",
     )
     sub = parser.add_subparsers(dest="cmd", required=True)
 

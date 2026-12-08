@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Build Windows standalone binaries (PyInstaller) and NSIS installer for MyDBMCP.
+    Build Windows standalone binaries (PyInstaller) and NSIS installer for WardenDB.
 
 .EXAMPLE
     .\build-win.ps1
@@ -43,7 +43,7 @@ function Find-Makensis {
 
 Push-Location $PSScriptRoot
 try {
-    Write-Host "=== MyDBMCP Windows Build ===" -ForegroundColor Cyan
+    Write-Host "=== WardenDB Windows Build ===" -ForegroundColor Cyan
 
     $uvCmd = Get-Command "uv" -ErrorAction SilentlyContinue
     if (-not $uvCmd) {
@@ -77,13 +77,13 @@ try {
 
     Write-Host "Building version: $displayVer" -ForegroundColor Green
 
-    Write-Host "[4/6] Building PyInstaller binaries (MyDBMCP.exe + mydbmcp-bridge.exe)..." -ForegroundColor Cyan
-    & uv run --with pyinstaller pyinstaller --noconfirm --clean packaging/windows/mydbmcp.spec
+    Write-Host "[4/6] Building PyInstaller binaries (WardenDB.exe + wardendb-bridge.exe)..." -ForegroundColor Cyan
+    & uv run --with pyinstaller pyinstaller --noconfirm --clean packaging/windows/wardendb.spec
     Assert-ExitZero "PyInstaller"
 
-    $bundleDir = Join-Path $PSScriptRoot "dist\MyDBMCP"
-    $guiExe = Join-Path $bundleDir "MyDBMCP.exe"
-    $bridgeExe = Join-Path $bundleDir "mydbmcp-bridge.exe"
+    $bundleDir = Join-Path $PSScriptRoot "dist\WardenDB"
+    $guiExe = Join-Path $bundleDir "WardenDB.exe"
+    $bridgeExe = Join-Path $bundleDir "wardendb-bridge.exe"
     if (-not (Test-Path $guiExe) -or -not (Test-Path $bridgeExe)) {
         throw "Expected executables were not created under $bundleDir."
     }
@@ -92,7 +92,7 @@ try {
 
     if (-not $SkipZip) {
         Write-Host "[5/6] Creating portable ZIP archive..." -ForegroundColor Cyan
-        $zipPath = Join-Path $PSScriptRoot "dist\MyDBMCP-$safeVer-win-x64.zip"
+        $zipPath = Join-Path $PSScriptRoot "dist\WardenDB-$safeVer-win-x64.zip"
         if (Test-Path $zipPath) { Remove-Item -Force $zipPath }
         Compress-Archive -Path "$bundleDir\*" -DestinationPath $zipPath -CompressionLevel Optimal
         $artifacts += $zipPath
@@ -106,13 +106,15 @@ try {
             throw "makensis.exe (NSIS) not found. Install NSIS (e.g. 'choco install nsis' or 'winget install NSIS.NSIS') or pass -SkipInstaller."
         }
         Write-Host "[6/6] Building NSIS installer using $makensis..." -ForegroundColor Cyan
-        $installerOut = Join-Path $PSScriptRoot "dist\MyDBMCP-Setup-$safeVer-win-x64.exe"
+        $installerOut = Join-Path $PSScriptRoot "dist\WardenDB-Setup-$safeVer-win-x64.exe"
         $nsiScript = Join-Path $PSScriptRoot "packaging\windows\installer.nsi"
+        $licenseFile = Join-Path $PSScriptRoot "LICENSE"
         & $makensis `
             "/DAPP_VERSION=$displayVer" `
             "/DAPP_BASE_VERSION=$baseVer" `
             "/DSOURCE_DIR=$bundleDir" `
             "/DICON_FILE=$icoPath" `
+            "/DLICENSE_FILE=$licenseFile" `
             "/DOUT_FILE=$installerOut" `
             $nsiScript
         Assert-ExitZero "NSIS makensis"

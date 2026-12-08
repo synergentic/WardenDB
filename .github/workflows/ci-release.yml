@@ -6,10 +6,11 @@ on:
     tags: ["v*"]
   pull_request:
     branches: [dev, beta, main]
+  workflow_dispatch:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,14 +26,20 @@ jobs:
           uv sync --frozen --no-group gui
 
       - name: Lint with Ruff
-        run: uv run ruff check src tests scripts hatch_build.py
+        run: |
+          uv run ruff check src tests scripts hatch_build.py \
+            packaging/windows/prepare_build.py \
+            packaging/windows/entry_gui.py \
+            packaging/windows/entry_bridge.py \
+            packaging/macos/prepare_build.py \
+            packaging/linux/prepare_build.py
 
       - name: Run pytest
         run: uv run pytest -v
 
-  build:
+  build-python-docker:
     needs: test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
@@ -45,11 +52,11 @@ jobs:
       - name: Set version environment metadata
         shell: bash
         run: |
-          echo "MYDBMCP_COMMIT=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_ENV"
+          echo "WARDENDB_COMMIT=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_ENV"
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
-            echo "MYDBMCP_TAG=${GITHUB_REF_NAME}" >> "$GITHUB_ENV"
+            echo "WARDENDB_TAG=${GITHUB_REF_NAME}" >> "$GITHUB_ENV"
           else
-            echo "MYDBMCP_BRANCH=${GITHUB_REF_NAME}" >> "$GITHUB_ENV"
+            echo "WARDENDB_BRANCH=${GITHUB_REF_NAME}" >> "$GITHUB_ENV"
           fi
 
       - name: Build Python wheel and sdist
@@ -60,32 +67,194 @@ jobs:
       - name: Verify Docker build with version metadata
         run: |
           docker build \
-            --build-arg MYDBMCP_BRANCH="${MYDBMCP_BRANCH:-main}" \
-            --build-arg MYDBMCP_COMMIT="${MYDBMCP_COMMIT}" \
-            --build-arg MYDBMCP_TAG="${MYDBMCP_TAG:-}" \
-            -t mydbmcp:ci .
+            --build-arg WARDENDB_BRANCH="${WARDENDB_BRANCH:-main}" \
+            --build-arg WARDENDB_COMMIT="${WARDENDB_COMMIT}" \
+            --build-arg WARDENDB_TAG="${WARDENDB_TAG:-}" \
+            -t wardendb:ci .
 
-      - name: Upload distribution artifacts
+      - name: Upload Python artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: mydbmcp-dist
-          path: dist/*
+          name: wardendb-python
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+
+  build-windows:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install Python 3.15
+        run: uv python install 3.15
+
+      - name: Ensure NSIS is installed
+        shell: pwsh
+        run: |
+          if (-not (Get-Command makensis.exe -ErrorAction SilentlyContinue) -and -not (Test-Path "C:\Program Files (x86)\NSIS\makensis.exe")) {
+            choco install nsis -y
+          }
+
+      - name: Build Windows binaries and NSIS installer
+        shell: pwsh
+        run: .\build-win.ps1 -Clean
+
+      - name: Smoke-test frozen Windows binaries
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          & ".\dist\WardenDB\wardendb-bridge.exe" --help
+          if ($LASTEXITCODE -ne 0) { throw "bridge exited with $LASTEXITCODE" }
+
+          $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+          $listener.Start()
+          $port = ($listener.LocalEndpoint).Port
+          $listener.Stop()
+
+          $tmpDir = Join-Path $env:RUNNER_TEMP "wardendb-smoke"
+          New-Item -ItemType Directory -Path $tmpDir -Force | Out-Null
+          $proc = $null
+          try {
+            $proc = Start-Process -FilePath (Resolve-Path ".\dist\WardenDB\WardenDB.exe") `
+              -ArgumentList "--headless", "--demo-sqlite", "--host", "127.0.0.1", "--port", "$port", "--config-dir", "`"$tmpDir`"" `
+              -PassThru -WindowStyle Hidden
+            $health = $null
+            for ($i = 0; $i -lt 40; $i++) {
+              if ($proc.HasExited) { throw "WardenDB.exe exited early with code $($proc.ExitCode)" }
+              try {
+                $health = Invoke-RestMethod -Uri "http://127.0.0.1:$port/api/health" -TimeoutSec 2
+                break
+              } catch {
+                Start-Sleep -Milliseconds 250
+              }
+            }
+            if (-not $health -or $health.status -ne "ok") { throw "WardenDB.exe health check failed" }
+          } finally {
+            if ($proc -and -not $proc.HasExited) {
+              Stop-Process -Id $proc.Id -Force
+              $proc.WaitForExit(5000) | Out-Null
+            }
+          }
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: wardendb-windows
+          path: |
+            dist/WardenDB-Setup-*.exe
+            dist/WardenDB-*-win-x64.zip
+
+  build-macos:
+    needs: test
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install Python 3.15
+        run: uv python install 3.15
+
+      - name: Build and smoke-test macOS app and DMG
+        run: bash packaging/macos/build-mac.sh
+
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: wardendb-macos
+          path: |
+            dist/WardenDB-*-macos-*.dmg
+            dist/WardenDB-*-macos-*.zip
+
+  build-linux:
+    needs: test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install GTK3 and xvfb runtime libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-0t64 libnotify4 libsdl2-2.0-0 libwebkit2gtk-4.1-0 xvfb
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install Python 3.14 (matches Ubuntu 24.04 wxPython GTK3 wheel)
+        run: uv python install 3.14
+
+      - name: Build and smoke-test Linux tarball
+        run: bash packaging/linux/build-linux.sh
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: wardendb-linux
+          path: dist/WardenDB-*-linux-*.tar.gz
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
-    runs-on: ubuntu-latest
+    if: |
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && (github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/tags/v')))
+    needs: [build-python-docker, build-windows, build-macos, build-linux]
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
-      - name: Download distribution artifacts
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download build artifacts
         uses: actions/download-artifact@v4
         with:
-          name: mydbmcp-dist
-          path: dist
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        working-directory: release-assets
+        run: sha256sum * > SHA256SUMS.txt
 
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          prerelease: ${{ contains(github.ref_name, '-beta.') || contains(github.ref_name, '-dev') }}
-          files: dist/*
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          SHORT_SHA="$(git rev-parse --short=7 HEAD)"
+          BASE_VER="$(sed -n 's/^base = "\(.*\)"/\1/p' version.toml)"
+
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+            FLAGS=""
+            if [[ "${TAG}" == *"-beta."* || "${TAG}" == *"-dev"* ]]; then
+              FLAGS="--prerelease"
+            fi
+            gh release delete "${TAG}" -y >/dev/null 2>&1 || true
+            gh release create "${TAG}" release-assets/* \
+              --title "WardenDB ${TAG}" \
+              --notes "Cross-platform release ${TAG} (Windows, macOS, Linux, Python). Unsigned preview builds — see docs/SIGNING.md." \
+              ${FLAGS}
+          else
+            TAG="dev-latest"
+            DISPLAY_VER="v${BASE_VER}-dev+${SHORT_SHA}"
+            gh release delete "${TAG}" --cleanup-tag -y >/dev/null 2>&1 || true
+            gh release create "${TAG}" release-assets/* \
+              --target "${GITHUB_SHA}" \
+              --title "WardenDB Dev Build (${DISPLAY_VER})" \
+              --notes "Automated rolling dev build from \`${GITHUB_REF_NAME}\` (\`${SHORT_SHA}\`) with Windows, macOS, Linux, and Python packages. Unsigned builds for testing — see docs/SIGNING.md." \
+              --prerelease
+          fi

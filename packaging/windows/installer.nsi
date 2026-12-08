@@ -3,8 +3,8 @@ Unicode True
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
 
-!define APP_NAME "MyDBMCP"
-!define APP_PUBLISHER "MyDBMCP"
+!define APP_NAME "WardenDB"
+!define APP_PUBLISHER "WardenDB"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}"
 !define STARTUP_KEY "Software\Microsoft\Windows\CurrentVersion\Run"
 
@@ -20,15 +20,16 @@ VIAddVersionKey "FileDescription" "${APP_NAME} Setup"
 VIAddVersionKey "FileVersion" "${APP_VERSION}"
 VIAddVersionKey "ProductVersion" "${APP_VERSION}"
 VIAddVersionKey "CompanyName" "${APP_PUBLISHER}"
-VIAddVersionKey "LegalCopyright" "MyDBMCP Contributors"
+VIAddVersionKey "LegalCopyright" "Copyright 2026 Juan Hernandez"
 
 !define MUI_ABORTWARNING
 !define MUI_ICON "${ICON_FILE}"
 !define MUI_UNICON "${ICON_FILE}"
-!define MUI_FINISHPAGE_RUN "$INSTDIR\MyDBMCP.exe"
+!define MUI_FINISHPAGE_RUN "$INSTDIR\WardenDB.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "Launch ${APP_NAME} now"
 
 !insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_LICENSE "${LICENSE_FILE}"
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
@@ -39,7 +40,7 @@ VIAddVersionKey "LegalCopyright" "MyDBMCP Contributors"
 
 !insertmacro MUI_LANGUAGE "English"
 
-Section "MyDBMCP Core Files (Required)" SecCore
+Section "WardenDB Core Files (Required)" SecCore
   SectionIn RO
   SetOutPath "$INSTDIR"
   File /r "${SOURCE_DIR}\*.*"
@@ -49,7 +50,7 @@ Section "MyDBMCP Core Files (Required)" SecCore
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "${APP_NAME}"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "${APP_VERSION}"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "Publisher" "${APP_PUBLISHER}"
-  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\MyDBMCP.exe"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\WardenDB.exe"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoModify" 1
@@ -62,25 +63,25 @@ SectionEnd
 
 Section "Start Menu & Desktop Shortcuts" SecShortcuts
   CreateDirectory "$SMPROGRAMS\${APP_NAME}"
-  CreateShortcut "$SMPROGRAMS\${APP_NAME}\${APP_NAME}.lnk" "$INSTDIR\MyDBMCP.exe" "" "$INSTDIR\MyDBMCP.exe" 0
-  CreateShortcut "$SMPROGRAMS\${APP_NAME}\${APP_NAME} (Show Monitor).lnk" "$INSTDIR\MyDBMCP.exe" "--show-monitor" "$INSTDIR\MyDBMCP.exe" 0
+  CreateShortcut "$SMPROGRAMS\${APP_NAME}\${APP_NAME}.lnk" "$INSTDIR\WardenDB.exe" "" "$INSTDIR\WardenDB.exe" 0
+  CreateShortcut "$SMPROGRAMS\${APP_NAME}\${APP_NAME} (Show Monitor).lnk" "$INSTDIR\WardenDB.exe" "--show-monitor" "$INSTDIR\WardenDB.exe" 0
   CreateShortcut "$SMPROGRAMS\${APP_NAME}\Uninstall ${APP_NAME}.lnk" "$INSTDIR\Uninstall.exe"
-  CreateShortcut "$DESKTOP\${APP_NAME}.lnk" "$INSTDIR\MyDBMCP.exe" "" "$INSTDIR\MyDBMCP.exe" 0
+  CreateShortcut "$DESKTOP\${APP_NAME}.lnk" "$INSTDIR\WardenDB.exe" "" "$INSTDIR\WardenDB.exe" 0
 SectionEnd
 
-Section /o "Launch MyDBMCP on Windows Startup" SecStartup
-  WriteRegStr HKCU "${STARTUP_KEY}" "${APP_NAME}" '"$INSTDIR\MyDBMCP.exe"'
+Section /o "Launch WardenDB on Windows Startup" SecStartup
+  WriteRegStr HKCU "${STARTUP_KEY}" "${APP_NAME}" '"$INSTDIR\WardenDB.exe"'
 SectionEnd
 
-Section "Add to User PATH (enables mydbmcp-bridge)" SecPath
-  System::Call 'Kernel32::SetEnvironmentVariable(t "MYDBMCP_PATH_DIR", t "$INSTDIR")'
-  nsExec::ExecToLog "powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -Command $\"$$d = $$env:MYDBMCP_PATH_DIR; $$p = [Environment]::GetEnvironmentVariable('Path', 'User'); $$parts = @(); if ($$p) { $$parts = $$p.Split(';') | Where-Object { $$_ -and ($$_ -ne $$d) } }; [Environment]::SetEnvironmentVariable('Path', (($$parts + $$d) -join ';'), 'User')$\""
+Section "Add to User PATH (enables wardendb-bridge)" SecPath
+  System::Call 'Kernel32::SetEnvironmentVariable(t "WARDENDB_PATH_DIR", t "$INSTDIR")'
+  nsExec::ExecToLog "powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -Command $\"$$d = $$env:WARDENDB_PATH_DIR; $$p = [Environment]::GetEnvironmentVariable('Path', 'User'); $$parts = @(); if ($$p) { $$parts = $$p.Split(';') | Where-Object { $$_ -and ($$_ -ne $$d) } }; [Environment]::SetEnvironmentVariable('Path', (($$parts + $$d) -join ';'), 'User')$\""
 SectionEnd
 
-LangString DESC_SecCore ${LANG_ENGLISH} "Installs MyDBMCP.exe, mydbmcp-bridge.exe, and runtime libraries."
-LangString DESC_SecShortcuts ${LANG_ENGLISH} "Creates Start Menu and Desktop shortcuts for MyDBMCP."
-LangString DESC_SecStartup ${LANG_ENGLISH} "Automatically starts MyDBMCP in the system tray when you sign in."
-LangString DESC_SecPath ${LANG_ENGLISH} "Adds the install directory to your User PATH so AI agents can run mydbmcp-bridge directly."
+LangString DESC_SecCore ${LANG_ENGLISH} "Installs WardenDB.exe, wardendb-bridge.exe, and runtime libraries."
+LangString DESC_SecShortcuts ${LANG_ENGLISH} "Creates Start Menu and Desktop shortcuts for WardenDB."
+LangString DESC_SecStartup ${LANG_ENGLISH} "Automatically starts WardenDB in the system tray when you sign in."
+LangString DESC_SecPath ${LANG_ENGLISH} "Adds the install directory to your User PATH so AI agents can run wardendb-bridge directly."
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${SecCore} $(DESC_SecCore)
@@ -90,8 +91,8 @@ LangString DESC_SecPath ${LANG_ENGLISH} "Adds the install directory to your User
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 Section "Uninstall"
-  System::Call 'Kernel32::SetEnvironmentVariable(t "MYDBMCP_PATH_DIR", t "$INSTDIR")'
-  nsExec::ExecToLog "powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -Command $\"$$d = $$env:MYDBMCP_PATH_DIR; $$p = [Environment]::GetEnvironmentVariable('Path', 'User'); if ($$p) { $$parts = $$p.Split(';') | Where-Object { $$_ -and ($$_ -ne $$d) } }; [Environment]::SetEnvironmentVariable('Path', ($$parts -join ';'), 'User')$\""
+  System::Call 'Kernel32::SetEnvironmentVariable(t "WARDENDB_PATH_DIR", t "$INSTDIR")'
+  nsExec::ExecToLog "powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -Command $\"$$d = $$env:WARDENDB_PATH_DIR; $$p = [Environment]::GetEnvironmentVariable('Path', 'User'); if ($$p) { $$parts = $$p.Split(';') | Where-Object { $$_ -and ($$_ -ne $$d) } }; [Environment]::SetEnvironmentVariable('Path', ($$parts -join ';'), 'User')$\""
 
   DeleteRegValue HKCU "${STARTUP_KEY}" "${APP_NAME}"
   DeleteRegKey HKCU "${UNINSTALL_KEY}"

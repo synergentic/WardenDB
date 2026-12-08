@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from mydbmcp.models import AccessGrant, AccessLevel, DatabaseType, Permission
-from mydbmcp.security.policy import PolicyEngine, get_permissions_for_db_type
+from wardendb.models import AccessGrant, AccessLevel, DatabaseType, Permission
+from wardendb.security.policy import PolicyEngine, get_permissions_for_db_type
 
 
 def _make_grant(

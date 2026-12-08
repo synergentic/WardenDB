@@ -10,8 +10,8 @@ from pathlib import Path
 
 import wx
 
-from mydbmcp.gui.icons import make_tray_bitmap
-from mydbmcp.version import resolve_version_info
+from wardendb.gui.icons import make_tray_bitmap
+from wardendb.version import resolve_version_info
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 BUILD_WIN_DIR = REPO_ROOT / "build" / "windows"
@@ -74,12 +74,13 @@ VSVersionInfo(
         StringTable(
           "040904B0",
           [
-            StringStruct("CompanyName", "MyDBMCP"),
-            StringStruct("FileDescription", "MyDBMCP Agentic Database Gateway"),
+            StringStruct("CompanyName", "WardenDB"),
+            StringStruct("LegalCopyright", "Copyright 2026 Juan Hernandez"),
+            StringStruct("FileDescription", "WardenDB Agentic Database Gateway"),
             StringStruct("FileVersion", {pep440!r}),
-            StringStruct("InternalName", "MyDBMCP"),
-            StringStruct("OriginalFilename", "MyDBMCP.exe"),
-            StringStruct("ProductName", "MyDBMCP"),
+            StringStruct("InternalName", "WardenDB"),
+            StringStruct("OriginalFilename", "WardenDB.exe"),
+            StringStruct("ProductName", "WardenDB"),
             StringStruct("ProductVersion", {display!r}),
           ]
         )
@@ -97,14 +98,14 @@ def main() -> int:
     BUILD_WIN_DIR.mkdir(parents=True, exist_ok=True)
 
     info = resolve_version_info(root=REPO_ROOT)
-    baked_path = REPO_ROOT / "src" / "mydbmcp" / "_build_info.py"
+    baked_path = REPO_ROOT / "src" / "wardendb" / "_build_info.py"
     baked_path.write_text(
         '"""Auto-generated at build time by prepare_build.py. Do not commit."""\n\n'
         f"BUILD_INFO = {info.to_dict()!r}\n",
         encoding="utf-8",
     )
 
-    ico_path = BUILD_WIN_DIR / "mydbmcp.ico"
+    ico_path = BUILD_WIN_DIR / "wardendb.ico"
     write_multi_res_ico(ico_path)
 
     version_rc_path = BUILD_WIN_DIR / "version_info.txt"

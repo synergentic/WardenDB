@@ -1,8 +1,8 @@
-"""PyInstaller GUI/tray entrypoint for MyDBMCP.exe."""
+"""PyInstaller GUI/tray entrypoint for WardenDB.exe."""
 
 from __future__ import annotations
 
-from mydbmcp.cli import main
+from wardendb.cli import main
 
 if __name__ == "__main__":
     raise SystemExit(main())

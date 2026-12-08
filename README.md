@@ -1,6 +1,6 @@
-# MyDBMCP
+# WardenDB
 
-**MyDBMCP** is a cross-platform agentic database gateway and live observability monitor built with Python, **wxPython**, **MCP**, and **uv**.
+**WardenDB** is a cross-platform agentic database gateway and live observability monitor built with Python, **wxPython**, **MCP**, and **uv**.
 
 It lets AI agents (such as Gemini, Claude, or Cursor) request access to databases you are already authenticated with, prompts you with **Allow All / Allow Limited / Deny**, enforces database- and operation-level permissions per engine, and streams a live scrolling view of everything the agent sends and receives.
 
@@ -37,33 +37,33 @@ It lets AI agents (such as Gemini, Claude, or Cursor) request access to database
 uv sync
 
 # 2. Launch the desktop tray app (with a demo SQLite DB ready to test)
-uv run mydbmcp --demo-sqlite
+uv run wardendb --demo-sqlite
 
 # Or open the Activity Monitor window immediately on launch:
-uv run mydbmcp --demo-sqlite --show-monitor
+uv run wardendb --demo-sqlite --show-monitor
 
 # Or run headless with the built-in Web Dashboard:
-uv run mydbmcp --headless --demo-sqlite
+uv run wardendb --headless --demo-sqlite
 ```
 
 ---
 
 ## Connecting AI Agents
 
-MyDBMCP exposes a Streamable HTTP MCP endpoint at:
+WardenDB exposes a Streamable HTTP MCP endpoint at:
 
 ```text
 http://127.0.0.1:8765/mcp
 ```
 
-For MCP clients that only support `stdio` (like Claude Desktop or older Gemini/Cursor configs), use the built-in `mydbmcp-bridge`:
+For MCP clients that only support `stdio` (like Claude Desktop or older Gemini/Cursor configs), use the built-in `wardendb-bridge`:
 
 ```json
 {
   "mcpServers": {
-    "mydbmcp": {
+    "wardendb": {
       "command": "uv",
-      "args": ["run", "--directory", "/path/to/MyDBMCP", "mydbmcp-bridge", "--url", "http://127.0.0.1:8765/mcp"]
+      "args": ["run", "--directory", "/path/to/WardenDB", "wardendb-bridge", "--url", "http://127.0.0.1:8765/mcp"]
     }
   }
 }
@@ -87,7 +87,7 @@ For MCP clients that only support `stdio` (like Claude Desktop or older Gemini/C
 
 ```bash
 # Pass branch/commit metadata so Docker reports exact build versions:
-MYDBMCP_BRANCH=$(git rev-parse --abbrev-ref HEAD) MYDBMCP_COMMIT=$(git rev-parse --short=7 HEAD) docker compose up --build
+WARDENDB_BRANCH=$(git rev-parse --abbrev-ref HEAD) WARDENDB_COMMIT=$(git rev-parse --short=7 HEAD) docker compose up --build
 ```
 
 Then open `http://localhost:8765/` for the Web Dashboard and point MCP agents at `http://localhost:8765/mcp`.
@@ -96,26 +96,28 @@ Then open `http://localhost:8765/` for the Web Dashboard and point MCP agents at
 
 ## Building Windows Binaries & Installer
 
+Prebuilt installers and binaries for **Windows**, **macOS**, and **Linux** are built automatically via GitHub Actions on Releases. (Initial test builds are unsigned; see [docs/SIGNING.md](docs/SIGNING.md) for code signing & notarization setup.)
+
 From the repository root on Windows (requires `uv` and [NSIS](https://nsis.sourceforge.io/) for the `.exe` installer):
 
 ```powershell
-# Build MyDBMCP.exe, mydbmcp-bridge.exe, portable ZIP, and NSIS Setup installer:
+# Build WardenDB.exe, wardendb-bridge.exe, portable ZIP, and NSIS Setup installer:
 .\build-win.ps1 -Clean
 # Or from cmd.exe:
 build-win.cmd -Clean
 ```
 
 Artifacts are written to `dist\`:
-- `dist\MyDBMCP\MyDBMCP.exe` — Windows system tray desktop app
-- `dist\MyDBMCP\mydbmcp-bridge.exe` — Stdio MCP bridge CLI
-- `dist\MyDBMCP-<version>-win-x64.zip` — Portable bundle
-- `dist\MyDBMCP-Setup-<version>-win-x64.exe` — Per-user Windows NSIS installer
+- `dist\WardenDB\WardenDB.exe` — Windows system tray desktop app
+- `dist\WardenDB\wardendb-bridge.exe` — Stdio MCP bridge CLI
+- `dist\WardenDB-<version>-win-x64.zip` — Portable bundle
+- `dist\WardenDB-Setup-<version>-win-x64.exe` — Per-user Windows NSIS installer
 
 ---
 
 ## Versioning & Releases
 
-MyDBMCP uses [version.toml](version.toml) as the single source of truth for the target base version (`0.1.0`), automatically resolving branch, tag, and commit metadata:
+WardenDB uses [version.toml](version.toml) as the single source of truth for the target base version (`0.1.0`), automatically resolving branch, tag, and commit metadata:
 
 | Branch / Tag | Display Version | PEP 440 Package Version |
 | :--- | :--- | :--- |
@@ -127,8 +129,8 @@ MyDBMCP uses [version.toml](version.toml) as the single source of truth for the 
 Check version info or cut releases:
 
 ```bash
-uv run mydbmcp --version
-uv run mydbmcp version --json
+uv run wardendb --version
+uv run wardendb version --json
 uv run python scripts/release.py show
 uv run python scripts/release.py tag-beta --dry-run
 uv run python scripts/release.py tag-release --dry-run
@@ -142,3 +144,9 @@ uv run python scripts/release.py tag-release --dry-run
 uv run ruff check src tests scripts hatch_build.py
 uv run pytest -v
 ```
+
+---
+
+## License
+
+Licensed under the [Apache License 2.0](LICENSE) — Copyright 2026 Juan Hernandez.

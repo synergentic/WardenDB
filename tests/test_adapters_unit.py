@@ -8,8 +8,8 @@ from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
-from mydbmcp.adapters import create_adapter, serialize_value
-from mydbmcp.models import ConnectionConfig, ConnectionSecret, DatabaseType
+from wardendb.adapters import create_adapter, serialize_value
+from wardendb.models import ConnectionConfig, ConnectionSecret, DatabaseType
 
 
 def test_serialize_value_handles_special_types() -> None:

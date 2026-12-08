@@ -31,7 +31,7 @@ MANIFEST
 #   before PyInstaller builds the exe, so as to inject date/other infos into it.
 *.manifest
 *.spec
-!packaging/windows/*.spec
+!packaging/**/*.spec
 
 # Installer logs
 pip-log.txt
@@ -224,4 +224,4 @@ __marimo__/
 .streamlit/secrets.toml
 
 # Build-time baked version metadata
-src/mydbmcp/_build_info.py
+src/wardendb/_build_info.py

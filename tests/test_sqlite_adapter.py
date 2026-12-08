@@ -5,8 +5,8 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-from mydbmcp.adapters.sqlite_adapter import SQLiteAdapter
-from mydbmcp.models import ConnectionConfig, ConnectionSecret, DatabaseType
+from wardendb.adapters.sqlite_adapter import SQLiteAdapter
+from wardendb.models import ConnectionConfig, ConnectionSecret, DatabaseType
 
 
 def test_single_file_sqlite_adapter(tmp_path: Path) -> None:

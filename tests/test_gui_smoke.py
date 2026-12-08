@@ -10,17 +10,17 @@ import pytest
 
 wx = pytest.importorskip("wx")
 
-from mydbmcp.config import AppConfig  # noqa: E402
-from mydbmcp.core.engine import MyDBEngine  # noqa: E402
-from mydbmcp.core.store import ConnectionStore  # noqa: E402
-from mydbmcp.gui.about_dialog import AboutDialog  # noqa: E402
-from mydbmcp.gui.approval_dialog import AccessRequestDialog, LimitedPermissionsDialog  # noqa: E402
-from mydbmcp.gui.connections_dialog import ConnectionsDialog  # noqa: E402
-from mydbmcp.gui.icons import make_app_icon, make_tray_icon  # noqa: E402
-from mydbmcp.gui.monitor_frame import ActivityMonitorFrame  # noqa: E402
-from mydbmcp.gui.sessions_dialog import SessionsDialog  # noqa: E402
-from mydbmcp.gui.tray import MyDBMCPTaskBarIcon, format_tray_tooltip  # noqa: E402
-from mydbmcp.models import (  # noqa: E402
+from wardendb.config import AppConfig  # noqa: E402
+from wardendb.core.engine import WardenEngine  # noqa: E402
+from wardendb.core.store import ConnectionStore  # noqa: E402
+from wardendb.gui.about_dialog import AboutDialog  # noqa: E402
+from wardendb.gui.approval_dialog import AccessRequestDialog, LimitedPermissionsDialog  # noqa: E402
+from wardendb.gui.connections_dialog import ConnectionsDialog  # noqa: E402
+from wardendb.gui.icons import make_app_icon, make_tray_icon  # noqa: E402
+from wardendb.gui.monitor_frame import ActivityMonitorFrame  # noqa: E402
+from wardendb.gui.sessions_dialog import SessionsDialog  # noqa: E402
+from wardendb.gui.tray import WardenDBTaskBarIcon, format_tray_tooltip  # noqa: E402
+from wardendb.models import (  # noqa: E402
     AccessLevel,
     AccessRequest,
     ActivityEvent,
@@ -29,7 +29,7 @@ from mydbmcp.models import (  # noqa: E402
     DatabaseType,
     Permission,
 )
-from mydbmcp.security.credentials import CredentialStore  # noqa: E402
+from wardendb.security.credentials import CredentialStore  # noqa: E402
 
 pytestmark = pytest.mark.skipif(
     sys.platform.startswith("linux")
@@ -54,7 +54,7 @@ def test_gui_components_smoke(tmp_path: Path) -> None:
                 username="owner",
             )
         )
-        engine = MyDBEngine(config=cfg, store=store)
+        engine = WardenEngine(config=cfg, store=store)
 
         # Icons
         for state in ("idle", "active", "pending"):
@@ -89,7 +89,7 @@ def test_gui_components_smoke(tmp_path: Path) -> None:
         assert tooltip_active == "Gemini / Snowflake xyz"
 
         # TaskBarIcon creation & cleanup
-        tray = MyDBMCPTaskBarIcon(
+        tray = WardenDBTaskBarIcon(
             engine=engine,
             on_open_monitor=lambda: None,
             on_open_connections=lambda: None,

@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from mydbmcp.core.store import ConnectionStore
-from mydbmcp.models import ConnectionConfig, ConnectionSecret, DatabaseType
-from mydbmcp.security.credentials import CredentialStore
-from mydbmcp.security.importers import (
+from wardendb.core.store import ConnectionStore
+from wardendb.models import ConnectionConfig, ConnectionSecret, DatabaseType
+from wardendb.security.credentials import CredentialStore
+from wardendb.security.importers import (
     import_my_cnf,
     import_pgpass,
     import_snowflake_connections,

@@ -7,7 +7,6 @@ import re
 import subprocess
 import tomllib
 from collections.abc import Mapping
-from dataclasses import asdict, dataclass
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal
@@ -17,30 +16,87 @@ Channel = Literal["main", "beta", "dev"]
 _SEMVER_BASE_RE = re.compile(r"^\d+\.\d+\.\d+$")
 
 
-@dataclass(frozen=True)
 class GitMetadata:
     """Snapshot of Git branch, commit, tags, and dirty state."""
 
-    branch: str | None = None
-    commit: str | None = None
-    head_tags: tuple[str, ...] = ()
-    merged_beta_numbers: tuple[int, ...] = ()
-    commits_ahead: int = 0
-    dirty: bool = False
+    def __init__(
+        self,
+        branch: str | None = None,
+        commit: str | None = None,
+        head_tags: tuple[str, ...] = (),
+        merged_beta_numbers: tuple[int, ...] = (),
+        commits_ahead: int = 0,
+        dirty: bool = False,
+    ) -> None:
+        self.branch = branch
+        self.commit = commit
+        self.head_tags = head_tags
+        self.merged_beta_numbers = merged_beta_numbers
+        self.commits_ahead = commits_ahead
+        self.dirty = dirty
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, GitMetadata):
+            return NotImplemented
+        return (
+            self.branch,
+            self.commit,
+            self.head_tags,
+            self.merged_beta_numbers,
+            self.commits_ahead,
+            self.dirty,
+        ) == (
+            other.branch,
+            other.commit,
+            other.head_tags,
+            other.merged_beta_numbers,
+            other.commits_ahead,
+            other.dirty,
+        )
+
+    def __repr__(self) -> str:
+        return (
+            f"GitMetadata(branch={self.branch!r}, commit={self.commit!r}, "
+            f"head_tags={self.head_tags!r}, merged_beta_numbers={self.merged_beta_numbers!r}, "
+            f"commits_ahead={self.commits_ahead!r}, dirty={self.dirty!r})"
+        )
 
 
-@dataclass(frozen=True)
 class VersionInfo:
     """Resolved dual SemVer-display and PEP 440 version details."""
 
-    base: str
-    channel: Channel
-    beta_number: int | None = None
-    commits_ahead: int = 0
-    commit: str | None = None
-    branch: str | None = None
-    tag: str | None = None
-    dirty: bool = False
+    def __init__(
+        self,
+        base: str,
+        channel: Channel,
+        beta_number: int | None = None,
+        commits_ahead: int = 0,
+        commit: str | None = None,
+        branch: str | None = None,
+        tag: str | None = None,
+        dirty: bool = False,
+    ) -> None:
+        self.base = base
+        self.channel = channel
+        self.beta_number = beta_number
+        self.commits_ahead = commits_ahead
+        self.commit = commit
+        self.branch = branch
+        self.tag = tag
+        self.dirty = dirty
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, VersionInfo):
+            return NotImplemented
+        return self.to_dict() == other.to_dict()
+
+    def __repr__(self) -> str:
+        return (
+            f"VersionInfo(base={self.base!r}, channel={self.channel!r}, "
+            f"beta_number={self.beta_number!r}, commits_ahead={self.commits_ahead!r}, "
+            f"commit={self.commit!r}, branch={self.branch!r}, tag={self.tag!r}, "
+            f"dirty={self.dirty!r})"
+        )
 
     @property
     def display(self) -> str:
@@ -80,11 +136,19 @@ class VersionInfo:
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize version metadata for CLI JSON, REST APIs, and About UI."""
-        data = asdict(self)
-        data["display"] = self.display
-        data["pep440"] = self.pep440
-        data["pep440_clean"] = self.pep440_clean
-        return data
+        return {
+            "base": self.base,
+            "channel": self.channel,
+            "beta_number": self.beta_number,
+            "commits_ahead": self.commits_ahead,
+            "commit": self.commit,
+            "branch": self.branch,
+            "tag": self.tag,
+            "dirty": self.dirty,
+            "display": self.display,
+            "pep440": self.pep440,
+            "pep440_clean": self.pep440_clean,
+        }
 
 
 def find_repo_root(start: Path | None = None) -> Path | None:

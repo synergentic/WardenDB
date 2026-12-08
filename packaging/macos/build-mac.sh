@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+export PATH="/opt/homebrew/bin:${HOME}/.local/bin:${PATH}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
@@ -7,6 +8,11 @@ cd "${REPO_ROOT}"
 
 echo "=== WardenDB macOS Build ==="
 rm -rf build/macos dist/WardenDB dist/WardenDB.app
+
+if [[ "${WARDENDB_MAC_SIGN:-0}" == "1" ]]; then
+  SYNERGENTIC_SIGN="${SYNERGENTIC_SIGN:-${HOME}/.local/bin/synergentic-macos-sign}"
+  "${SYNERGENTIC_SIGN}" preflight
+fi
 
 uv sync --frozen
 uv run python packaging/macos/prepare_build.py
@@ -57,15 +63,31 @@ ZIP_OUT="dist/WardenDB-${SAFE_VER}-macos-${ARCH}.zip"
 DMG_OUT="dist/WardenDB-${SAFE_VER}-macos-${ARCH}.dmg"
 rm -f "${ZIP_OUT}" "${DMG_OUT}"
 
-ditto -c -k --sequesterRsrc --keepParent "dist/WardenDB.app" "${ZIP_OUT}"
+if [[ "${WARDENDB_MAC_SIGN:-0}" == "1" ]]; then
+  SIGN_ARGS=(
+    release "dist/WardenDB.app"
+    --dmg "${DMG_OUT}"
+    --portable-zip "${ZIP_OUT}"
+    --volname "WardenDB ${SAFE_VER}"
+    --python-entitlements
+    --reason "${WARDENDB_SIGN_REASON:-WardenDB ${SAFE_VER} macOS release}"
+  )
+  if [[ "${WARDENDB_MAC_NOTARIZE:-1}" != "0" ]]; then
+    SIGN_ARGS+=(--notarize)
+  fi
+  "${SYNERGENTIC_SIGN}" "${SIGN_ARGS[@]}"
+  "${SYNERGENTIC_SIGN}" verify "${DMG_OUT}"
+else
+  ditto -c -k --sequesterRsrc --keepParent "dist/WardenDB.app" "${ZIP_OUT}"
 
-STAGE_DIR="build/macos/dmg_stage"
-rm -rf "${STAGE_DIR}"
-mkdir -p "${STAGE_DIR}"
-cp -R "dist/WardenDB.app" "${STAGE_DIR}/WardenDB.app"
-ln -s /Applications "${STAGE_DIR}/Applications"
-cp LICENSE "${STAGE_DIR}/LICENSE"
+  STAGE_DIR="build/macos/dmg_stage"
+  rm -rf "${STAGE_DIR}"
+  mkdir -p "${STAGE_DIR}"
+  cp -R "dist/WardenDB.app" "${STAGE_DIR}/WardenDB.app"
+  ln -s /Applications "${STAGE_DIR}/Applications"
+  cp LICENSE "${STAGE_DIR}/LICENSE"
 
-hdiutil create -volname "WardenDB" -srcfolder "${STAGE_DIR}" -ov -format UDZO "${DMG_OUT}"
+  hdiutil create -volname "WardenDB" -srcfolder "${STAGE_DIR}" -ov -format UDZO "${DMG_OUT}"
+fi
 
 ls -lh "${ZIP_OUT}" "${DMG_OUT}"

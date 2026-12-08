@@ -1,59 +1,66 @@
-# Code Signing & Notarization Guide
+# Code Signing, Notarization & Hybrid Release Guide
 
-Until code signing certificates are configured, GitHub Actions produces **unsigned** builds for Windows, macOS, and Linux so you can test and iterate quickly. First-time users may see Windows SmartScreen or macOS Gatekeeper prompts until signed.
-
----
-
-## 1. Windows Code Signing (Authenticode)
-
-To remove Windows SmartScreen warnings, sign the binaries and installer using a **Synergentic, Inc.** **Code Signing Certificate** (stored on a physical USB/HSM hardware token or cloud HSM):
-
-### Certificate Options
-- **OV / EV Code Signing Certificate** (DigiCert, Sectigo, SSL.com, Certum) issued to **Synergentic, Inc.** on a FIPS-compliant physical USB/HSM token or cloud HSM.
-- **Azure Trusted Signing** (Microsoft's managed cloud signing service, supports organization verification and integrates cleanly with GitHub Actions).
-
-### GitHub Actions Integration
-Once you have your signing certificate or Azure Trusted Signing profile:
-1. Add repository secrets in **GitHub → Settings → Secrets and variables → Actions**:
-   - For PFX/cloud signing: `WIN_CERT_BASE64`, `WIN_CERT_PASSWORD` (or Azure Trusted Signing OIDC secrets: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`).
-2. Sign **both**:
-   - `dist\WardenDB\WardenDB.exe` and `dist\WardenDB\wardendb-bridge.exe` (before `Compress-Archive` and `makensis`), AND
-   - `dist\WardenDB-Setup-*.exe` (after `makensis`).
-3. Example `signtool.exe` command (with RFC 3161 timestamp):
-   ```powershell
-   signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /a `
-     dist\WardenDB\WardenDB.exe dist\WardenDB\wardendb-bridge.exe
-   ```
+WardenDB uses a **Hybrid release model**:
+- **GitHub Actions (`.github/workflows/ci-release.yml`)** — free on public repos; runs tests/linting on every push/PR and publishes rolling **unsigned** `dev-latest` previews from `dev`.
+- **Local Signed Releases (`scripts/local_release.py`)** — builds and signs official releases (`v*` / `-beta.*`) using Synergentic's local infrastructure (`griffin` + `fenrir`) without ever exporting private keys or running self-hosted runners on a public repo.
 
 ---
 
-## 2. Apple macOS Code Signing & Notarization
+## 1. Machine Roles & Prerequisites
 
-To eliminate macOS Gatekeeper (`"WardenDB.app is damaged"` / `"cannot be opened because the developer cannot be verified"`):
+| Platform | Build Host | Signing Mechanism | Output Assets |
+| --- | --- | --- | --- |
+| **Windows** | Local Windows PC | Physical SSL.com USB/HSM token via `ai_root_fenrir` (`holaryn_codesign.py sign-local`) | `WardenDB-Setup-*.exe`, `WardenDB-*-win-x64.zip` |
+| **macOS** | `ai_juan_griffin` (Mac Studio arm64) | `synergentic-macos-sign` (`Developer ID Application: Synergentic, Inc. (LS853T55SH)`) + `notarytool` (`synergentic-notary`) | `WardenDB-*-macos-arm64.dmg`, `WardenDB-*-macos-arm64.zip` |
+| **Linux** | `ai_root_fenrir` (Docker `ubuntu:24.04`) | Portable Ubuntu 24.04 glibc container (`packaging/linux/build-linux-docker.sh`) | `WardenDB-*-linux-x86_64.tar.gz` |
+| **Python** | Local Windows PC | `uv build` | `wardendb-*.whl`, `wardendb-*.tar.gz`, `SHA256SUMS.txt` |
 
-### What You Need from Apple
-1. Use the **Synergentic, Inc.** **Apple Developer Program** organization account at [developer.apple.com](https://developer.apple.com/).
-2. On a Mac (or via Keychain Access CSR), create a **Developer ID Application** certificate (for distributing outside the Mac App Store) and export it with its private key as a `.p12` file.
-3. Create an **App Store Connect API Key** (`.p8` file, Key ID, and Issuer ID) under *Users and Access → Integrations → App Store Connect API* for unattended CI notarization with `notarytool`.
+### Local Workstation Requirements
+- `uv`, `git`, `gh` (authenticated to `github.com/synergentic/WardenDB`), `makensis.exe` (NSIS), OpenSSH (`ssh`, `scp`)
+- SSH aliases configured for batch mode (`ai_juan_griffin`, `ai_root_fenrir`)
 
-### GitHub Actions Secrets to Add Later
-- `APPLE_CERT_P12_BASE64` — base64-encoded Developer ID Application `.p12`
-- `APPLE_CERT_PASSWORD` — password protecting the `.p12`
-- `APPLE_API_KEY_P8` — contents of the `.p8` key
-- `APPLE_API_KEY_ID` & `APPLE_API_ISSUER_ID`
+---
 
-### Signing & Notarization Flow in `build-mac.sh`
-```bash
-# 1. Sign nested binaries & app bundle with Hardened Runtime
-codesign --deep --force --options runtime --timestamp \
-  --sign "Developer ID Application: Synergentic, Inc. (<TEAM_ID>)" \
-  dist/WardenDB.app
+## 2. Quick Commands
 
-# 2. Build DMG, sign the DMG, submit for notarization, and staple
-xcrun notarytool submit dist/WardenDB-*.dmg \
-  --key AuthKey.p8 --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID" --wait
-xcrun stapler staple dist/WardenDB.app
-xcrun stapler staple dist/WardenDB-*.dmg
+### Step A — Verify All Build & Signing Hosts (Dry Preflight)
+Runs local checks, Docker readiness, `synergentic-macos-sign preflight`, and `holaryn_codesign.py status` without building or recording a signing ledger entry:
+```powershell
+uv run python scripts/local_release.py --preflight-only
 ```
 
-*(Note: While testing unsigned macOS builds locally, users can right-click `WardenDB.app` → **Open**, or run `xattr -dr com.apple.quarantine /Applications/WardenDB.app`.)*
+### Step B — Build & Stage a Signed Draft Release on GitHub
+Creates/pushes your tag first (so `griffin` and `fenrir` build the exact same commit), then builds, signs, notarizes, verifies, and uploads a **Draft** GitHub Release:
+```powershell
+git push origin v0.1.0-beta.1
+uv run python scripts/local_release.py --tag v0.1.0-beta.1 --ref v0.1.0-beta.1 --draft
+```
+
+### Step C — Publish a Live Signed Release to `synergentic/WardenDB`
+```powershell
+git push origin v0.1.0
+uv run python scripts/local_release.py --tag v0.1.0 --ref v0.1.0 --publish
+```
+
+### Partial / Local-Only Runs
+```powershell
+# Stage signed Windows + macOS artifacts locally without uploading to GitHub
+uv run python scripts/local_release.py --tag v0.1.0 --platforms windows,macos
+
+# Build Windows only and sign via Fenrir directly
+.\build-win.ps1 -Clean -SignViaFenrir -SignReason "WardenDB v0.1.0 Windows release"
+```
+
+---
+
+## 3. Verifying Signatures Locally
+
+- **Windows (PowerShell):**
+  ```powershell
+  Get-AuthenticodeSignature .\dist\release\v0.1.0\WardenDB-Setup-0.1.0-win-x64.exe
+  ```
+- **macOS (`griffin`):**
+  ```bash
+  synergentic-macos-sign verify dist/WardenDB-0.1.0-macos-arm64.dmg
+  spctl -a -vvv -t install dist/WardenDB-0.1.0-macos-arm64.dmg
+  ```

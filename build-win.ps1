@@ -6,12 +6,16 @@
     .\build-win.ps1
     .\build-win.ps1 -Clean
     .\build-win.ps1 -SkipInstaller
+    .\build-win.ps1 -Clean -SignViaFenrir
 #>
 [CmdletBinding()]
 param(
     [switch]$Clean,
     [switch]$SkipInstaller,
-    [switch]$SkipZip
+    [switch]$SkipZip,
+    [switch]$SignViaFenrir,
+    [string]$FenrirHost = "ai_root_fenrir",
+    [string]$SignReason = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -20,6 +24,57 @@ function Assert-ExitZero {
     param([string]$StepName)
     if ($LASTEXITCODE -ne 0) {
         throw "$StepName failed with exit code $LASTEXITCODE."
+    }
+}
+
+function Invoke-FenrirAuthenticodeSign {
+    param(
+        [Parameter(Mandatory = $true)][string]$LocalFile,
+        [Parameter(Mandatory = $true)][string]$FenrirHost,
+        [Parameter(Mandatory = $true)][string]$Reason
+    )
+
+    if (-not (Test-Path $LocalFile)) {
+        throw "Cannot sign missing file: $LocalFile"
+    }
+
+    $fileName = [System.IO.Path]::GetFileName($LocalFile)
+    $guid = [System.Guid]::NewGuid().ToString("N")
+    $remoteDir = "/tmp/wardendb-sign-$guid"
+    $remoteIn = "$remoteDir/in-$fileName"
+    $remoteOut = "$remoteDir/out-$fileName"
+    $signedLocal = "$LocalFile.signed"
+    $safeReason = $Reason -replace "'", "'`"'`"'"
+
+    Write-Host "  Signing $fileName via $FenrirHost..." -ForegroundColor Cyan
+    try {
+        & ssh -o BatchMode=yes $FenrirHost "mkdir -p '$remoteDir'"
+        Assert-ExitZero "ssh mkdir on $FenrirHost"
+
+        & scp -o BatchMode=yes $LocalFile "${FenrirHost}:$remoteIn"
+        Assert-ExitZero "scp upload to $FenrirHost"
+
+        & ssh -o BatchMode=yes $FenrirHost "python3 /opt/holaryn-codesign/holaryn_codesign.py sign-local --in '$remoteIn' --out '$remoteOut' --reason '$safeReason'"
+        Assert-ExitZero "holaryn_codesign sign-local for $fileName"
+
+        if (Test-Path $signedLocal) { Remove-Item -Force $signedLocal }
+        & scp -o BatchMode=yes "${FenrirHost}:$remoteOut" $signedLocal
+        Assert-ExitZero "scp download from $FenrirHost"
+
+        Move-Item -Force -Path $signedLocal -Destination $LocalFile
+
+        $sig = Get-AuthenticodeSignature -FilePath $LocalFile
+        if ($sig.Status -ne "Valid") {
+            throw "Authenticode signature verification failed for ${LocalFile}: $($sig.Status) ($($sig.StatusMessage))"
+        }
+        $tsSubject = if ($sig.TimeStamperCertificate) { $sig.TimeStamperCertificate.Subject } else { "none" }
+        Write-Host ("  Verified {0}: {1} (Timestamp: {2})" -f $fileName, $sig.SignerCertificate.Subject, $tsSubject) -ForegroundColor Green
+    }
+    finally {
+        if (Test-Path $signedLocal) {
+            Remove-Item -Force $signedLocal -ErrorAction SilentlyContinue
+        }
+        & ssh -o BatchMode=yes $FenrirHost "rm -rf '$remoteDir'" 2>$null | Out-Null
     }
 }
 
@@ -88,6 +143,13 @@ try {
         throw "Expected executables were not created under $bundleDir."
     }
 
+    $effectiveReason = if ($SignReason) { $SignReason } else { "WardenDB $displayVer Windows release" }
+    if ($SignViaFenrir) {
+        Write-Host "[4b/6] Signing Windows executables via $FenrirHost..." -ForegroundColor Cyan
+        Invoke-FenrirAuthenticodeSign -LocalFile $guiExe -FenrirHost $FenrirHost -Reason $effectiveReason
+        Invoke-FenrirAuthenticodeSign -LocalFile $bridgeExe -FenrirHost $FenrirHost -Reason $effectiveReason
+    }
+
     $artifacts = @($guiExe, $bridgeExe)
 
     if (-not $SkipZip) {
@@ -118,6 +180,10 @@ try {
             "/DOUT_FILE=$installerOut" `
             $nsiScript
         Assert-ExitZero "NSIS makensis"
+        if ($SignViaFenrir) {
+            Write-Host "[6b/6] Signing NSIS installer via $FenrirHost..." -ForegroundColor Cyan
+            Invoke-FenrirAuthenticodeSign -LocalFile $installerOut -FenrirHost $FenrirHost -Reason $effectiveReason
+        }
         $artifacts += $installerOut
     } else {
         Write-Host "[6/6] Skipping NSIS installer (-SkipInstaller)." -ForegroundColor DarkGray

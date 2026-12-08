@@ -207,9 +207,12 @@ jobs:
           path: dist/WardenDB-*-linux-*.tar.gz
 
   release:
+    # Hybrid release policy: GitHub Actions publishes unsigned rolling dev-latest
+    # previews on `dev` (free for public repos); official signed/notarized v*
+    # releases are published via `scripts/local_release.py` (griffin + fenrir).
     if: |
       github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'push' && (github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/tags/v')))
+      (github.event_name == 'push' && github.ref == 'refs/heads/dev')
     needs: [build-python-docker, build-windows, build-macos, build-linux]
     runs-on: ubuntu-24.04
     permissions:

@@ -5,7 +5,7 @@ description = "Cross-platform agentic database access gateway and live observabi
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-authors = [{ name = "Juan Hernandez" }]
+authors = [{ name = "Synergentic, Inc." }]
 requires-python = ">=3.14,<3.16"
 dependencies = [
     "mcp>=2.0.0",
@@ -52,6 +52,11 @@ required-environments = [
 [project.scripts]
 wardendb = "wardendb.cli:main"
 wardendb-bridge = "wardendb.bridge:main"
+
+[project.urls]
+Homepage = "https://github.com/synergentic/WardenDB"
+Repository = "https://github.com/synergentic/WardenDB"
+Issues = "https://github.com/synergentic/WardenDB/issues"
 
 [build-system]
 requires = ["hatchling"]

@@ -149,4 +149,4 @@ uv run pytest -v
 
 ## License
 
-Licensed under the [Apache License 2.0](LICENSE) — Copyright 2026 Juan Hernandez.
+Licensed under the [Apache License 2.0](LICENSE) — Copyright 2026 Synergentic, Inc.

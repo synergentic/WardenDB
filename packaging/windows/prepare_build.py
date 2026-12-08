@@ -74,8 +74,8 @@ VSVersionInfo(
         StringTable(
           "040904B0",
           [
-            StringStruct("CompanyName", "WardenDB"),
-            StringStruct("LegalCopyright", "Copyright 2026 Juan Hernandez"),
+            StringStruct("CompanyName", "Synergentic, Inc."),
+            StringStruct("LegalCopyright", "Copyright 2026 Synergentic, Inc."),
             StringStruct("FileDescription", "WardenDB Agentic Database Gateway"),
             StringStruct("FileVersion", {pep440!r}),
             StringStruct("InternalName", "WardenDB"),

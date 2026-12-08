@@ -6,11 +6,11 @@ Until code signing certificates are configured, GitHub Actions produces **unsign
 
 ## 1. Windows Code Signing (Authenticode)
 
-To remove Windows SmartScreen warnings, obtain a personal **Code Signing Certificate** (issued in your name, e.g., `Juan Hernandez`, separate from any employer certificate):
+To remove Windows SmartScreen warnings, sign the binaries and installer using a **Synergentic, Inc.** **Code Signing Certificate** (stored on a physical USB/HSM hardware token or cloud HSM):
 
 ### Certificate Options
-- **Individual / OV Code Signing Certificate** (DigiCert, Sectigo, SSL.com, Certum) stored on an HSM/USB token or cloud HSM (note: since June 2023, CAs require FIPS-compliant HSM/cloud key storage rather than plain `.pfx` files).
-- **Azure Trusted Signing** (Microsoft's managed cloud signing service, supports individual identity verification and integrates cleanly with GitHub Actions).
+- **OV / EV Code Signing Certificate** (DigiCert, Sectigo, SSL.com, Certum) issued to **Synergentic, Inc.** on a FIPS-compliant physical USB/HSM token or cloud HSM.
+- **Azure Trusted Signing** (Microsoft's managed cloud signing service, supports organization verification and integrates cleanly with GitHub Actions).
 
 ### GitHub Actions Integration
 Once you have your signing certificate or Azure Trusted Signing profile:
@@ -32,7 +32,7 @@ Once you have your signing certificate or Azure Trusted Signing profile:
 To eliminate macOS Gatekeeper (`"WardenDB.app is damaged"` / `"cannot be opened because the developer cannot be verified"`):
 
 ### What You Need from Apple
-1. Enroll in the **Apple Developer Program** ($99/year) using your personal Apple ID at [developer.apple.com](https://developer.apple.com/).
+1. Use the **Synergentic, Inc.** **Apple Developer Program** organization account at [developer.apple.com](https://developer.apple.com/).
 2. On a Mac (or via Keychain Access CSR), create a **Developer ID Application** certificate (for distributing outside the Mac App Store) and export it with its private key as a `.p12` file.
 3. Create an **App Store Connect API Key** (`.p8` file, Key ID, and Issuer ID) under *Users and Access → Integrations → App Store Connect API* for unattended CI notarization with `notarytool`.
 
@@ -46,7 +46,7 @@ To eliminate macOS Gatekeeper (`"WardenDB.app is damaged"` / `"cannot be opened 
 ```bash
 # 1. Sign nested binaries & app bundle with Hardened Runtime
 codesign --deep --force --options runtime --timestamp \
-  --sign "Developer ID Application: Juan Hernandez (<TEAM_ID>)" \
+  --sign "Developer ID Application: Synergentic, Inc. (<TEAM_ID>)" \
   dist/WardenDB.app
 
 # 2. Build DMG, sign the DMG, submit for notarization, and staple

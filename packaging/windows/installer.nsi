@@ -4,7 +4,7 @@ Unicode True
 !include "FileFunc.nsh"
 
 !define APP_NAME "WardenDB"
-!define APP_PUBLISHER "WardenDB"
+!define APP_PUBLISHER "Synergentic, Inc."
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}"
 !define STARTUP_KEY "Software\Microsoft\Windows\CurrentVersion\Run"
 
@@ -20,7 +20,7 @@ VIAddVersionKey "FileDescription" "${APP_NAME} Setup"
 VIAddVersionKey "FileVersion" "${APP_VERSION}"
 VIAddVersionKey "ProductVersion" "${APP_VERSION}"
 VIAddVersionKey "CompanyName" "${APP_PUBLISHER}"
-VIAddVersionKey "LegalCopyright" "Copyright 2026 Juan Hernandez"
+VIAddVersionKey "LegalCopyright" "Copyright 2026 Synergentic, Inc."
 
 !define MUI_ABORTWARNING
 !define MUI_ICON "${ICON_FILE}"

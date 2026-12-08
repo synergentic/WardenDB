@@ -11,6 +11,7 @@ rm -rf build/linux dist/WardenDB
 export UV_PYTHON="${UV_PYTHON:-3.14}"
 uv sync --frozen --no-group gui --no-group dev
 uv pip install \
+  --only-binary wxpython \
   --find-links https://extras.wxpython.org/wxPython4/extras/linux/gtk3/ubuntu-24.04/ \
   "wxpython==4.2.5" \
   pyinstaller

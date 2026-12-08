@@ -27,7 +27,7 @@ jobs:
 
       - name: Lint with Ruff
         run: |
-          uv run ruff check src tests scripts hatch_build.py \
+          uv run --no-sync ruff check src tests scripts hatch_build.py \
             packaging/windows/prepare_build.py \
             packaging/windows/entry_gui.py \
             packaging/windows/entry_bridge.py \
@@ -35,7 +35,7 @@ jobs:
             packaging/linux/prepare_build.py
 
       - name: Run pytest
-        run: uv run pytest -v
+        run: uv run --no-sync pytest -v
 
   build-python-docker:
     needs: test
